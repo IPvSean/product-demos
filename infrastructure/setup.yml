@@ -1816,6 +1816,8 @@ controller_workflows:
             name: Ansible Product Demos (APD)
             type: organization
           type: job_template
+        extra_data:
+          aws_region: !unsafe '{{ aws_region }}'
       - identifier: Provision Inference Endpoint
         unified_job_template:
           name: Infrastructure | AWS - Provision Bedrock Inference Endpoint
@@ -1824,7 +1826,7 @@ controller_workflows:
             type: organization
           type: job_template
         extra_data:
-          aws_region: '{{ aws_region }}'
+          aws_region: !unsafe '{{ aws_region }}'
 
   - name: Infrastructure | AWS - Setup Bedrock SQS Monitoring
     description: >-
@@ -1882,6 +1884,8 @@ controller_workflows:
             name: Ansible Product Demos (APD)
             type: organization
           type: job_template
+        extra_data:
+          aws_region: !unsafe '{{ aws_region }}'
       - identifier: Setup EDA
         unified_job_template:
           name: Infrastructure | Setup Rulebook for Bedrock SQS
@@ -1890,10 +1894,10 @@ controller_workflows:
             type: organization
           type: job_template
         extra_data:
-          aws_region: '{{ aws_region }}'
-          ao_webhook_url: '{{ ao_webhook_url }}'
-          ao_webhook_client_id: '{{ ao_webhook_client_id }}'
-          ao_webhook_client_secret: '{{ ao_webhook_client_secret }}'
+          aws_region: !unsafe '{{ aws_region }}'
+          ao_webhook_url: !unsafe '{{ ao_webhook_url }}'
+          ao_webhook_client_id: !unsafe '{{ ao_webhook_client_id }}'
+          ao_webhook_client_secret: !unsafe '{{ ao_webhook_client_secret }}'
 
   - name: Infrastructure | Config Drift - Full Setup
     description: >-
