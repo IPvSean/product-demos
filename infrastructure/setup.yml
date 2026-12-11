@@ -1804,6 +1804,8 @@ controller_workflows:
             - us-east-2
             - us-west-1
             - us-west-2
+    # Survey answers (aws_region) inherit to child JTs — do not put Jinja in
+    # extra_data; Controller validates multiplechoice values at node create.
     workflow_nodes:
       - identifier: Provision Bedrock Access
         related:
@@ -1815,8 +1817,6 @@ controller_workflows:
             name: Ansible Product Demos (APD)
             type: organization
           type: job_template
-        extra_data:
-          aws_region: !unsafe '{{ aws_region }}'
       - identifier: Provision Inference Endpoint
         unified_job_template:
           name: Infrastructure | AWS - Provision Bedrock Inference Endpoint
@@ -1824,8 +1824,6 @@ controller_workflows:
             name: Ansible Product Demos (APD)
             type: organization
           type: job_template
-        extra_data:
-          aws_region: !unsafe '{{ aws_region }}'
 
   - name: Infrastructure | AWS - Setup Bedrock SQS Monitoring
     description: >-
@@ -1872,6 +1870,7 @@ controller_workflows:
           variable: ao_webhook_client_secret
           required: true
           default: ''
+    # Survey answers inherit to child JTs (same pattern as ROSA Lifecycle).
     workflow_nodes:
       - identifier: Setup SQS Queue
         related:
@@ -1883,8 +1882,6 @@ controller_workflows:
             name: Ansible Product Demos (APD)
             type: organization
           type: job_template
-        extra_data:
-          aws_region: !unsafe '{{ aws_region }}'
       - identifier: Setup EDA
         unified_job_template:
           name: Infrastructure | Setup Rulebook for Bedrock SQS
@@ -1892,11 +1889,6 @@ controller_workflows:
             name: Ansible Product Demos (APD)
             type: organization
           type: job_template
-        extra_data:
-          aws_region: !unsafe '{{ aws_region }}'
-          ao_webhook_url: !unsafe '{{ ao_webhook_url }}'
-          ao_webhook_client_id: !unsafe '{{ ao_webhook_client_id }}'
-          ao_webhook_client_secret: !unsafe '{{ ao_webhook_client_secret }}'
 
   - name: Infrastructure | Config Drift - Full Setup
     description: >-
