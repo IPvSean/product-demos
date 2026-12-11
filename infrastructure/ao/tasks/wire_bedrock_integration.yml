@@ -1,0 +1,362 @@
+---
+# Bridge Controller Bedrock AI into AO as a separate LLM Provider.
+# Soft-skip when the credential is still a stub (Setup Bedrock not run yet).
+- name: Build Controller API facts for Bedrock AI lookup
+  ansible.builtin.set_fact:
+    ao_bedrock_controller_api: "{{ _controller_host }}/api/controller/v2"
+    ao_bedrock_controller_use_token: >-
+      {{ (_controller_oauth_token | default('') | length) > 0 }}
+    ao_bedrock_controller_token: "{{ _controller_oauth_token | default('', true) }}"
+  no_log: true
+
+- name: Look up Controller Bedrock AI credential
+  ansible.builtin.uri:
+    url: "{{ ao_bedrock_controller_api }}/credentials/?name={{ ao_bedrock_controller_credential_name | urlencode }}"
+    method: GET
+    headers: >-
+      {{
+        {'Authorization': 'Bearer ' ~ ao_bedrock_controller_token, 'Content-Type': 'application/json'}
+        if ao_bedrock_controller_use_token | bool
+        else {'Content-Type': 'application/json'}
+      }}
+    user: "{{ _controller_username if not (ao_bedrock_controller_use_token | bool) else omit }}"
+    password: "{{ _controller_password if not (ao_bedrock_controller_use_token | bool) else omit }}"
+    force_basic_auth: "{{ not (ao_bedrock_controller_use_token | bool) }}"
+    validate_certs: false
+    return_content: true
+  register: ao_bedrock_cred_lookup
+  failed_when: false
+  no_log: true
+
+- name: Resolve Bedrock AI inputs from Controller credential
+  vars:
+    _bb_inputs: >-
+      {{
+        (ao_bedrock_cred_lookup.json.results | default([{}]))[0].inputs
+        | default({})
+      }}
+  ansible.builtin.set_fact:
+    ao_bedrock_base_url: "{{ _bb_inputs.api_base_url | default('', true) | trim }}"
+    ao_bedrock_api_key: "{{ _bb_inputs.virtual_key | default('', true) | trim }}"
+    ao_bedrock_model_name: >-
+      {{
+        _bb_inputs.model
+        | default(ao_bedrock_model, true)
+        | default('bedrock-claude', true)
+        | trim
+      }}
+    ao_bedrock_endpoint_host: "{{ _bb_inputs.api_endpoint | default('', true) | trim }}"
+  no_log: true
+
+- name: Detect usable Bedrock AI values for AO wiring
+  ansible.builtin.set_fact:
+    ao_bedrock_present: >-
+      {{
+        (ao_bedrock_base_url | default('') | length) > 0
+        and (ao_bedrock_api_key | default('') | length) > 0
+        and (ao_bedrock_base_url | lower) not in ['replaceme', 'replace_me', 'changeme']
+        and (ao_bedrock_api_key | lower) not in ['replaceme', 'replace_me', 'changeme']
+        and not (ao_bedrock_api_key is match('^\\$encrypted\\$'))
+      }}
+  no_log: true
+
+- name: Skip Bedrock AO wiring when Controller credential is missing
+  when: not (ao_bedrock_present | bool)
+  ansible.builtin.set_fact:
+    ao_bedrock_llm_credential_id: ""
+    ao_bedrock_llm_model_id: ""
+    ao_bedrock_llm_integration_id: ""
+    ao_seed_warnings: >-
+      {{
+        (ao_seed_warnings | default([]))
+        + (
+          [
+            'Bedrock AI Controller credential is empty — run Infrastructure | AWS - Setup Bedrock '
+            ~ '(or Provision Bedrock Inference Endpoint on aws-rhel10), then re-run Install. '
+            ~ 'AWS Bedrock Automated Troubleshooting agent steps need APD Bedrock, not LiteMaaS.'
+          ]
+          if (ao_bedrock_demos | default([]) | length) > 0
+          else []
+        )
+      }}
+
+- name: Wire Controller Bedrock AI into AO as LLM Provider
+  when: ao_bedrock_present | bool
+  block:
+    - name: List AO credential types for Bedrock
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/credential_types?limit=100"
+        method: GET
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+        validate_certs: false
+        return_content: true
+      register: ao_bedrock_credential_types
+      no_log: true
+
+    - name: Resolve AO LLM Provider credential type id for Bedrock
+      ansible.builtin.set_fact:
+        ao_bedrock_llm_credential_type_id: >-
+          {{
+            ao_llm_credential_type_id
+            | default(
+                (
+                  ao_bedrock_credential_types.json.resources
+                  | default(ao_bedrock_credential_types.json.results | default([]))
+                  | selectattr('name', 'equalto', 'LLM Provider')
+                  | map(attribute='id')
+                  | first
+                  | default('')
+                ),
+                true
+              )
+          }}
+
+    - name: Require AO LLM credential type for Bedrock
+      ansible.builtin.assert:
+        that:
+          - (ao_bedrock_llm_credential_type_id | default('') | length) > 0
+        fail_msg: AO has no LLM Provider credential type for Bedrock wiring.
+
+    - name: Find existing AO Bedrock credential
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/projects/{{ ao_demo_project_id }}/credentials?limit=100"
+        method: GET
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+        validate_certs: false
+        return_content: true
+      register: ao_bedrock_project_credentials
+      no_log: true
+
+    - name: Select existing AO Bedrock credential
+      ansible.builtin.set_fact:
+        ao_existing_bedrock_credential: >-
+          {{
+            (
+              ao_bedrock_project_credentials.json.resources
+              | default(ao_bedrock_project_credentials.json.results | default([]))
+              | selectattr('name', 'equalto', ao_bedrock_llm_credential_name)
+              | list
+              | first
+              | default({})
+            )
+          }}
+
+    - name: Create AO Bedrock credential
+      when: ao_existing_bedrock_credential | length == 0
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/projects/{{ ao_demo_project_id }}/credentials"
+        method: POST
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+          Content-Type: application/json
+        body_format: json
+        body:
+          name: "{{ ao_bedrock_llm_credential_name }}"
+          description: Auto-wired from Controller Bedrock AI by Ansible Product Demos
+          credential_type_id: "{{ ao_bedrock_llm_credential_type_id }}"
+          inputs:
+            api_key: "{{ ao_bedrock_api_key }}"
+        validate_certs: false
+        status_code: [200, 201]
+      register: ao_bedrock_credential_create
+      no_log: true
+
+    - name: Update AO Bedrock credential
+      when: ao_existing_bedrock_credential | length > 0
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/projects/{{ ao_demo_project_id }}/credentials/{{ ao_existing_bedrock_credential.id }}"
+        method: PATCH
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+          Content-Type: application/json
+        body_format: json
+        body:
+          name: "{{ ao_bedrock_llm_credential_name }}"
+          description: Auto-wired from Controller Bedrock AI by Ansible Product Demos
+          inputs:
+            api_key: "{{ ao_bedrock_api_key }}"
+        validate_certs: false
+        status_code: [200, 202]
+      register: ao_bedrock_credential_update
+      no_log: true
+
+    - name: Store AO Bedrock credential id
+      ansible.builtin.set_fact:
+        ao_bedrock_llm_credential_id: >-
+          {{
+            ao_existing_bedrock_credential.id
+            | default(ao_bedrock_credential_create.json.id, true)
+          }}
+      no_log: true
+
+    - name: Find existing AO Bedrock integration
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/integrations?limit=100"
+        method: GET
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+        validate_certs: false
+        return_content: true
+      register: ao_bedrock_integrations
+      no_log: true
+
+    - name: Select existing AO Bedrock integration
+      ansible.builtin.set_fact:
+        ao_existing_bedrock_integration: >-
+          {{
+            (
+              ao_bedrock_integrations.json.resources
+              | default(ao_bedrock_integrations.json.results | default([]))
+              | selectattr('name', 'equalto', ao_bedrock_llm_integration_name)
+              | list
+              | first
+              | default({})
+            )
+          }}
+
+    - name: Build AO Bedrock integration configuration
+      ansible.builtin.set_fact:
+        ao_bedrock_integration_config:
+          integration_type: llm_provider
+          base_url: "{{ ao_bedrock_base_url }}"
+          provider_hint: openai
+      no_log: true
+
+    - name: Create AO Bedrock integration
+      when: ao_existing_bedrock_integration | length == 0
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/integrations"
+        method: POST
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+          Content-Type: application/json
+        body_format: json
+        body:
+          name: "{{ ao_bedrock_llm_integration_name }}"
+          description: Auto-wired from Controller Bedrock AI by Ansible Product Demos
+          integration_type: llm_provider
+          configuration: "{{ ao_bedrock_integration_config }}"
+          management_credential_id: "{{ ao_bedrock_llm_credential_id }}"
+          enabled: true
+          scope: global
+        validate_certs: false
+        status_code: [200, 201]
+      register: ao_bedrock_integration_create
+      no_log: true
+
+    - name: Update AO Bedrock integration
+      when: ao_existing_bedrock_integration | length > 0
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/integrations/{{ ao_existing_bedrock_integration.id }}"
+        method: PATCH
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+          Content-Type: application/json
+        body_format: json
+        body:
+          name: "{{ ao_bedrock_llm_integration_name }}"
+          description: Auto-wired from Controller Bedrock AI by Ansible Product Demos
+          configuration: "{{ ao_bedrock_integration_config }}"
+          management_credential_id: "{{ ao_bedrock_llm_credential_id }}"
+          enabled: true
+          scope: global
+        validate_certs: false
+        status_code: [200, 202]
+      register: ao_bedrock_integration_update
+      no_log: true
+
+    - name: Store AO Bedrock integration id
+      ansible.builtin.set_fact:
+        ao_bedrock_llm_integration_id: >-
+          {{
+            ao_existing_bedrock_integration.id
+            | default(ao_bedrock_integration_create.json.id, true)
+          }}
+      no_log: true
+
+    - name: Validate AO Bedrock integration
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/integrations/{{ ao_bedrock_llm_integration_id }}/validate"
+        method: POST
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+          Content-Type: application/json
+        body_format: json
+        body:
+          integration_type: llm_provider
+          configuration: "{{ ao_bedrock_integration_config }}"
+          credential_id: "{{ ao_bedrock_llm_credential_id }}"
+        validate_certs: false
+        status_code: [200, 201, 202, 400, 422]
+      register: ao_bedrock_validate
+      failed_when: false
+      no_log: true
+
+    - name: Refresh AO Bedrock integration models
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/integrations/{{ ao_bedrock_llm_integration_id }}/refresh"
+        method: POST
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+        validate_certs: false
+        status_code: [200, 201, 202, 204, 422]
+      register: ao_bedrock_refresh
+      failed_when: false
+      no_log: true
+
+    - name: Poll AO Bedrock integration for models
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/integrations/{{ ao_bedrock_llm_integration_id }}/models?limit=100"
+        method: GET
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+        validate_certs: false
+        return_content: true
+      register: ao_bedrock_models_resp
+      retries: 18
+      delay: 5
+      until: >-
+        (
+          ao_bedrock_models_resp.json.resources
+          | default(ao_bedrock_models_resp.json.results | default([]))
+          | length
+        ) > 0
+      failed_when: false
+      no_log: true
+
+    - name: Resolve AO Bedrock llm_model_id for {{ ao_bedrock_model_name }}
+      vars:
+        _ao_bb_models: >-
+          {{
+            ao_bedrock_models_resp.json.resources
+            | default(ao_bedrock_models_resp.json.results | default([]))
+          }}
+        _ao_bb_preferred: >-
+          {{
+            _ao_bb_models
+            | selectattr('name', 'equalto', ao_bedrock_model_name)
+            | list
+          }}
+        _ao_bb_selected: >-
+          {{
+            _ao_bb_preferred | first
+            | default(_ao_bb_models | first | default({}), true)
+          }}
+      ansible.builtin.set_fact:
+        ao_bedrock_llm_model_id: "{{ _ao_bb_selected.id | default('', true) }}"
+        ao_bedrock_model_name: >-
+          {{
+            _ao_bb_selected.name
+            | default(ao_bedrock_model_name, true)
+          }}
+      no_log: true
+
+    - name: Show AO Bedrock wiring result
+      ansible.builtin.debug:
+        msg: >-
+          AO Bedrock LLM integration '{{ ao_bedrock_llm_integration_name }}' is ready
+          (credential={{ ao_bedrock_llm_credential_id }},
+          model={{ ao_bedrock_model_name }},
+          model_id={{ ao_bedrock_llm_model_id | default('(none)') }}).

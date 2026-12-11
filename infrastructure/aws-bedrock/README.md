@@ -1,0 +1,34 @@
+# AWS Bedrock infrastructure (APD Setup Bedrock)
+
+Piece **#1** of [AWS Bedrock Automated Troubleshooting](../docs/aws-bedrock-automated-troubleshooting.md).
+Run once per lab before binding AO Task agent credentials. Do **not** use LiteMaaS for this demo.
+
+## Job templates
+
+| JT name | Playbook | Purpose |
+|---|---|---|
+| Infrastructure ǀ AWS - Provision Bedrock Access | [`provision_bedrock_access.yml`](provision_bedrock_access.yml) | Verify Bedrock model list access in the lab account |
+| Infrastructure ǀ AWS - Provision Bedrock Inference Endpoint | [`provision_bedrock_inference_endpoint.yml`](provision_bedrock_inference_endpoint.yml) | Start LiteLLM (Podman) on **aws-rhel10** and upsert Controller **Bedrock AI** |
+| Infrastructure ǀ AWS - Setup SQS Queue (Bedrock) | [`setup_sqs_queue.yml`](setup_sqs_queue.yml) | Create `aap-bedrock-troubleshooting` |
+| Infrastructure ǀ Setup Rulebook for Bedrock SQS | [`setup_eda_activation.yml`](setup_eda_activation.yml) | Activate EDA → Post AO Webhook |
+
+Prefer the setup workflows in [`../setup.yml`](../setup.yml):
+
+- **Infrastructure ǀ AWS - Setup Bedrock**
+- **Infrastructure ǀ AWS - Setup Bedrock SQS Monitoring**
+
+## What AO needs
+
+After the inference endpoint job finishes, Controller credential **Bedrock AI** holds:
+
+- **api_base_url** — `http://<aws-rhel10 public IP>:4000/v1`
+- **virtual_key** — LiteLLM master key (default `sk-bedrock-demo-key`)
+- **model** — default `bedrock-claude`
+
+Re-run **Infrastructure ǀ Automation Orchestrator ǀ Install** so seed creates AO LLM Provider **APD Bedrock** and injects it on the Bedrock agent steps.
+
+## Notes
+
+- Requires AWS credentials with `bedrock:InvokeModel` in the chosen region.
+- Default limit for the inference endpoint JT is **aws-rhel10** (Deploy Cloud Stack).
+- Open TCP 4000 on the host security group if AO workers cannot reach the proxy.
