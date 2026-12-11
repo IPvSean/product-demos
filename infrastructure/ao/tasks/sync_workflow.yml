@@ -116,17 +116,29 @@
 
 # AO requires authorized_service_account_ids on webhook triggers before publish.
 - name: Snapshot triggers before webhook service account authorize
-  when:
-    - ao_cicd_sa_ready | default(false) | bool
-    - (ao_cicd_sa_id | default('') | length) > 0
+  when: >-
+    (
+      (ao_cicd_sa_ready | default(false) | bool)
+      and (ao_cicd_sa_id | default('') | length) > 0
+    )
+    or (
+      (ao_bedrock_sa_ready | default(false) | bool)
+      and (ao_bedrock_sa_id | default('') | length) > 0
+    )
   ansible.builtin.set_fact:
     __ao_triggers_before_sa: "{{ __ao_triggers }}"
     __ao_triggers: []
 
-- name: Authorize CI/CD webhook service account on trigger
-  when:
-    - ao_cicd_sa_ready | default(false) | bool
-    - (ao_cicd_sa_id | default('') | length) > 0
+- name: Authorize webhook service accounts on triggers
+  when: >-
+    (
+      (ao_cicd_sa_ready | default(false) | bool)
+      and (ao_cicd_sa_id | default('') | length) > 0
+    )
+    or (
+      (ao_bedrock_sa_ready | default(false) | bool)
+      and (ao_bedrock_sa_id | default('') | length) > 0
+    )
   ansible.builtin.set_fact:
     __ao_triggers: "{{ __ao_triggers + [__ao_trigger_out] }}"
   loop: "{{ __ao_triggers_before_sa }}"
@@ -141,6 +153,15 @@
           or (__ao_trigger_src.name | default('')) == 'CI Pipeline Succeeded'
         )
       }}
+    __ao_is_bedrock_webhook: >-
+      {{
+        (__ao_trigger_src.type | default('')) == 'webhook_trigger'
+        and (
+          (__ao_trigger_src.parameters.webhook_path | default(''))
+          == 'bedrock-automated-troubleshooting'
+          or (__ao_trigger_src.name | default('')) == 'SQS Troubleshooting Event'
+        )
+      }}
     __ao_trigger_params: "{{ __ao_trigger_src.parameters | default({}) }}"
     __ao_trigger_base: >-
       {{
@@ -150,6 +171,22 @@
         | list
         | items2dict
       }}
+    __ao_authorized_sa: >-
+      {{
+        [ao_cicd_sa_id]
+        if (
+          (__ao_is_cicd_webhook | bool)
+          and (ao_cicd_sa_id | default('') | length) > 0
+        )
+        else (
+          [ao_bedrock_sa_id]
+          if (
+            (__ao_is_bedrock_webhook | bool)
+            and (ao_bedrock_sa_id | default('') | length) > 0
+          )
+          else []
+        )
+      }}
     __ao_trigger_out: >-
       {{
         __ao_trigger_base
@@ -157,9 +194,9 @@
             'parameters': (
               __ao_trigger_params
               | combine({
-                  'authorized_service_account_ids': [ao_cicd_sa_id]
+                  'authorized_service_account_ids': __ao_authorized_sa
                 }, recursive=True)
-            ) if (__ao_is_cicd_webhook | bool) else __ao_trigger_params
+            ) if (__ao_authorized_sa | length) > 0 else __ao_trigger_params
           })
       }}
 
@@ -171,6 +208,15 @@
     loop_var: __ao_node_item
   vars:
     __ao_node_parameters: "{{ __ao_node_item.parameters | default(__ao_node_item.config | default({})) }}"
+    __ao_wants_bedrock: >-
+      {{
+        (__ao_node_parameters.credential_id | default(''))
+        == 'REPLACE_WITH_BEDROCK_AI_CREDENTIAL_ID'
+        or (__ao_node_parameters.model | default(''))
+        == 'REPLACE_WITH_BEDROCK_MODEL'
+      }}
+    __ao_wants_aap_mcp: >-
+      {{ (__ao_node_item.id | default('')) == 'plan_remediation' }}
     __ao_node_drop: >-
       {{
         ['config', 'parameters']
@@ -180,7 +226,7 @@
           else []
         )
         + (
-          ['llm_model_id', 'credential_id']
+          ['llm_model_id', 'credential_id', 'model']
           if __ao_node_item.type == 'agentic'
           else []
         )
@@ -257,11 +303,25 @@
           )
         | combine(
             {
+              'llm_model_id': ao_bedrock_llm_model_id,
+              'credential_id': ao_bedrock_llm_credential_id
+            }
+            if (
+              __ao_node_item.type == 'agentic'
+              and (__ao_wants_bedrock | bool)
+              and (ao_bedrock_llm_model_id | default('') | length) > 0
+              and (ao_bedrock_llm_credential_id | default('') | length) > 0
+            )
+            else {}
+          )
+        | combine(
+            {
               'llm_model_id': ao_llm_model_id,
               'credential_id': ao_llm_credential_id
             }
             if (
               __ao_node_item.type == 'agentic'
+              and not (__ao_wants_bedrock | bool)
               and (ao_llm_model_id | default('') | length) > 0
               and (ao_llm_credential_id | default('') | length) > 0
             )
@@ -271,7 +331,9 @@
             {
               'tool_selections': [],
               'integration_connections': [],
-              'tool_selection_strategy': 'NONE'
+              'tool_selection_strategy': (
+                'SELECTED' if (__ao_wants_aap_mcp | bool) else 'NONE'
+              )
             }
             if __ao_node_item.type == 'agentic'
             else {}

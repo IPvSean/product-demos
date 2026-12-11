@@ -41,6 +41,7 @@ Still simple — shared lab services (and cloud VMs only when a demo needs them)
 | Multi-OS Cloud Patching | [Multi-OS Cloud Patching](https://ansible-tmm.github.io/aap-orchestrator-demos/demos/multi-os-cloud-patching/) | Full cloud stack + existing Cloud AWS patch/snapshot JTs |
 | CI/CD Pipeline | [CI/CD Pipeline](https://ansible-tmm.github.io/aap-orchestrator-demos/demos/cicd-pipeline/) | [Gitea](./gitea.md) (inventory-service) + OpenFlake + AO_WEBHOOK_URL. Re-run helper: **CI/CD Demo - Reset Change Request** (default CHG0034907). |
 | Zero-Day Response | [Zero-Day Response](https://ansible-tmm.github.io/aap-orchestrator-demos/demos/zero-day-response/) | Its own six-instance AWS estate (no cloud stack, no Mattermost): **p2s-estate-provision**, update **AWS Inventory**, then **p2s-estate-configure** |
+| AWS Bedrock Automated Troubleshooting | [Bedrock demo](./aws-bedrock-automated-troubleshooting.md) | **aws-rhel10** + Setup Bedrock (**APD Bedrock**, not LiteMaaS) + OpenFlake + AAP MCP; inject fault outside AO |
 
 Install rewrites CI/CD close/rollback ServiceNow notes to trigger-based text so an empty AI structured output cannot block the AAP step (no Controller job = expression failed before launch). Seed also forces agentic note nodes to empty tool selections plus `response_schema.required` (LiteMaaS/qwen otherwise often returns `finish_reason: tool_calls` with empty `result.content` while the node still shows completed).
 
@@ -80,6 +81,7 @@ Install seeds two workflows from two `demos.yml` entries: **Zero-Day Response - 
 | OpenShift Credential | OpenShift or Kubernetes API Bearer Token | Pre-configured |
 | AAP Credential | Red Hat Ansible Automation Platform | Pre-configured |
 | LiteMaaS | Custom (API base URL + virtual key + model) | Pre-configured at catalog boot; Install wires it into AO |
+| Bedrock AI | Custom (API base URL + key + model) | Path 2 — [Setup Bedrock](./aws-bedrock-automated-troubleshooting.md); Install wires **APD Bedrock** |
 | Mattermost | Custom (server + webhook id) | Path 2 — Deploy Shared Services (or Provision Mattermost alone) |
 | OpenFlake | Custom (instance URL + admin) | Path 2 — Deploy Shared Services (or OpenFlake alone) |
 | Gitea | Custom (host/port/token/owner/repo) | Path 2 — Deploy Shared Services (or Provision Gitea alone) |
@@ -88,10 +90,10 @@ Install seeds two workflows from two `demos.yml` entries: **Zero-Day Response - 
 
 What **Install** does when it seeds curated demos:
 
-- Reads [`demos.yml`](../ao/demos.yml) and seeds entries with `enabled: true` from [aap-orchestrator-demos](https://github.com/ansible-tmm/aap-orchestrator-demos) (**disk-utilization**, **multi-os-cloud-patching**, **cicd-pipeline**, **zero-day-response**, **zero-day-response-fix**) plus local workflows such as **Task Step Example**.
-- Creates the **AAP Orchestrator Demos** project and any demo-owned job templates (disk-utilization / CI/CD playbooks and the zero-day-response `p2s-*` templates). Multi-OS reuses existing **Cloud | AWS |*** templates from cloud setup — seed only imports the workflow.
-- Wires AO-native **AAP** and **LiteMaaS** (LLM Provider) integrations; allow-lists the LiteMaaS hostname for AO workers.
-- Rewrites each workflow’s AAP org/credential placeholders → APD, and fills `llm_model_id` on agentic nodes when LiteMaaS is wired, then imports into AO.
+- Reads [`demos.yml`](../ao/demos.yml) and seeds entries with `enabled: true` from [aap-orchestrator-demos](https://github.com/ansible-tmm/aap-orchestrator-demos) (**disk-utilization**, **multi-os-cloud-patching**, **cicd-pipeline**, **zero-day-response**, **zero-day-response-fix**, **aws-bedrock-automated-troubleshooting**) plus local workflows such as **Task Step Example**.
+- Creates the **AAP Orchestrator Demos** project and any demo-owned job templates (disk-utilization / CI/CD / Bedrock Demo / zero-day-response `p2s-*` templates). Multi-OS reuses existing **Cloud | AWS |*** templates from cloud setup — seed only imports the workflow.
+- Wires AO-native **AAP**, **LiteMaaS**, and (when Controller **Bedrock AI** is filled) **APD Bedrock** LLM Provider integrations; allow-lists the LiteMaaS hostname for AO workers.
+- Rewrites each workflow’s AAP org/credential placeholders → APD, fills LiteMaaS on most agentic nodes, and fills **APD Bedrock** + AAP MCP (`SELECTED`) on Bedrock Plan Remediation when Setup Bedrock has run.
 - When present, attaches the **Mattermost** credential and **Product Demos EE** to **Notify Chatroom**.
 - When present, attaches **OpenFlake** and **Gitea** credentials to the CI/CD Pipeline job templates; soft-warns when they are still stubs.
 
@@ -102,6 +104,7 @@ AAP drives this with `aapctl`. The Mattermost credential stores an **incoming we
 | Demo | Description |
 |------|-------------|
 | [AWS Deploy Shared Services](./shared-services.md) | Path 2 default — VPC + keypair + Mattermost + Gitea + OpenFlake |
+| [AWS Bedrock Automated Troubleshooting](./aws-bedrock-automated-troubleshooting.md) | Bedrock + OpenFlake agentic remediation on aws-rhel10 |
 | [AWS Mattermost](./mattermost.md) | Standalone chat backend (prefer Shared Services) |
 | [AWS Gitea](./gitea.md) | Standalone SCM + Actions runner (prefer Shared Services) |
 | [ROSA Cluster Lifecycle](./rosa-lifecycle.md) | OpenShift on AWS when you are not using RHDP |

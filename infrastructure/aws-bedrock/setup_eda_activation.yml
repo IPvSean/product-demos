@@ -1,0 +1,315 @@
+---
+# Activate the Bedrock SQS rulebook in EDA.
+# Run after AO Install (needs Bedrock Demo - Post AO Webhook) and Setup SQS Queue.
+- name: Activate Bedrock SQS rulebook in EDA
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    bedrock_eda_project: Ansible Product Demos
+    bedrock_eda_decision_environment: Product Demos DE
+    bedrock_eda_decision_environment_image: >-
+      registry.redhat.io/ansible-automation-platform-27/de-minimal-rhel9:latest
+    bedrock_eda_rulebook: aws-bedrock-automated-troubleshooting.yml
+    bedrock_eda_activation_name: aws_bedrock_troubleshooting_sqs
+    bedrock_event_queue_name: aap-bedrock-troubleshooting
+    bedrock_apd_organization: Ansible Product Demos (APD)
+    bedrock_eda_aap_credential_host: >-
+      {{
+        lookup('ansible.builtin.env', 'CONTROLLER_HOST')
+        | regex_replace('/$', '')
+      }}/api/controller
+    aws_region: "{{ aws_region | default('us-east-1') }}"
+    ao_webhook_validate_certs: "{{ ao_webhook_validate_certs | default(false) | bool }}"
+
+  tasks:
+    - name: Require AO webhook extras for EDA activation
+      ansible.builtin.assert:
+        that:
+          - (ao_webhook_url | default('') | length) > 0
+          - (ao_webhook_client_id | default('') | length) > 0
+          - (ao_webhook_client_secret | default('') | length) > 0
+        fail_msg: >-
+          Set ao_webhook_url, ao_webhook_client_id, and ao_webhook_client_secret
+          (from AO Install seed summary / APD Bedrock Webhook service account).
+          Webhook path is bedrock-automated-troubleshooting.
+
+    - name: Look up Ansible Product Demos Controller project via API
+      ansible.builtin.set_fact:
+        bedrock_controller_project: >-
+          {{
+            query(
+              'ansible.controller.controller_api',
+              'projects',
+              query_params={'name': bedrock_eda_project},
+              expect_one=true,
+              return_objects=true
+            ) | first
+          }}
+
+    - name: Assert Controller project exists for EDA SCM mirror
+      ansible.builtin.assert:
+        that: bedrock_controller_project.scm_url | default('') | length > 0
+        fail_msg: >-
+          Controller project {{ bedrock_eda_project }} was not found.
+          Sync the Ansible Product Demos Controller project before running
+          this job.
+
+    - name: Set EDA SCM facts from Controller project
+      ansible.builtin.set_fact:
+        bedrock_eda_scm_url: "{{ bedrock_controller_project.scm_url }}"
+        bedrock_eda_scm_branch: "{{ bedrock_controller_project.scm_branch }}"
+        bedrock_eda_scm_credential: >-
+          {{
+            bedrock_controller_project.summary_fields.credential.name
+            | default('', true)
+          }}
+
+    - name: Show EDA activation parameters
+      ansible.builtin.debug:
+        msg:
+          - "Region: {{ aws_region }}"
+          - "Queue: {{ bedrock_event_queue_name }}"
+          - "Rulebook: {{ bedrock_eda_rulebook }}"
+          - "Activation: {{ bedrock_eda_activation_name }}"
+          - "Webhook: {{ ao_webhook_url }}"
+          - "EDA project SCM: {{ bedrock_eda_scm_url }} @ {{ bedrock_eda_scm_branch }}"
+
+    - name: Ensure EDA project mirrors Controller SCM
+      ansible.builtin.include_role:
+        name: infra.aap_configuration.eda_projects
+      vars:
+        eda_projects:
+          - name: "{{ bedrock_eda_project }}"
+            description: Ansible Product Demos rulebooks and extensions
+            organization: "{{ bedrock_apd_organization }}"
+            url: "{{ bedrock_eda_scm_url }}"
+            scm_branch: "{{ bedrock_eda_scm_branch }}"
+            credential: "{{ bedrock_eda_scm_credential if bedrock_eda_scm_credential | length > 0 else omit }}"
+            sync: false
+
+    - name: Look up EDA project details
+      ansible.eda.project_info:
+        name: "{{ bedrock_eda_project }}"
+      register: bedrock_eda_project_info
+
+    - name: Set EDA project record fact
+      ansible.builtin.set_fact:
+        bedrock_eda_project_record: "{{ bedrock_eda_project_info.projects | first }}"
+
+    - name: Update EDA project SCM branch and URL from Controller
+      ansible.builtin.uri:
+        url: >-
+          {{ lookup('ansible.builtin.env', 'CONTROLLER_HOST') | regex_replace('/$', '') }}/api/eda/v1/projects/{{
+          bedrock_eda_project_record.id }}/
+        method: PATCH
+        headers: >-
+          {{
+            {'Authorization': 'Bearer ' ~ lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN')}
+            if lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') | default('', true) | length > 0
+            else omit
+          }}
+        url_username: >-
+          {{
+            lookup('ansible.builtin.env', 'CONTROLLER_USERNAME')
+            if lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') | default('', true) | length == 0
+            else omit
+          }}
+        url_password: >-
+          {{
+            lookup('ansible.builtin.env', 'CONTROLLER_PASSWORD')
+            if lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') | default('', true) | length == 0
+            else omit
+          }}
+        force_basic_auth: "{{ lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') | default('', true) | length == 0 }}"
+        body_format: json
+        body:
+          url: "{{ bedrock_eda_scm_url }}"
+          scm_branch: "{{ bedrock_eda_scm_branch }}"
+        status_code: 200
+        validate_certs: "{{ lookup('ansible.builtin.env', 'CONTROLLER_VERIFY_SSL') | default(false) | bool }}"
+
+    - name: Refresh EDA project record after SCM update
+      ansible.eda.project_info:
+        name: "{{ bedrock_eda_project }}"
+      register: bedrock_eda_project_info
+
+    - name: Set EDA project record fact after refresh
+      ansible.builtin.set_fact:
+        bedrock_eda_project_record: "{{ bedrock_eda_project_info.projects | first }}"
+
+    - name: Trigger EDA project sync
+      ansible.builtin.uri:
+        url: >-
+          {{ lookup('ansible.builtin.env', 'CONTROLLER_HOST') | regex_replace('/$', '') }}/api/eda/v1/projects/{{
+          bedrock_eda_project_record.id }}/sync/
+        method: POST
+        headers: >-
+          {{
+            {'Authorization': 'Bearer ' ~ lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN')}
+            if lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') | default('', true) | length > 0
+            else omit
+          }}
+        url_username: >-
+          {{
+            lookup('ansible.builtin.env', 'CONTROLLER_USERNAME')
+            if lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') | default('', true) | length == 0
+            else omit
+          }}
+        url_password: >-
+          {{
+            lookup('ansible.builtin.env', 'CONTROLLER_PASSWORD')
+            if lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') | default('', true) | length == 0
+            else omit
+          }}
+        force_basic_auth: "{{ lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') | default('', true) | length == 0 }}"
+        body_format: json
+        body: {}
+        status_code: [200, 201, 202]
+        validate_certs: "{{ lookup('ansible.builtin.env', 'CONTROLLER_VERIFY_SSL') | default(false) | bool }}"
+
+    - name: Wait for EDA project sync to complete
+      ansible.eda.project_info:
+        name: "{{ bedrock_eda_project }}"
+      register: bedrock_eda_project_sync_status
+      until: >-
+        bedrock_eda_project_sync_status.projects[0].import_state == 'completed'
+      retries: 30
+      delay: 10
+
+    - name: Assert EDA project sync succeeded
+      ansible.builtin.assert:
+        that:
+          - bedrock_eda_project_sync_status.projects[0].import_state == 'completed'
+          - bedrock_eda_project_sync_status.projects[0].import_error | default('', true) | length == 0
+        fail_msg: >-
+          EDA project sync failed: {{
+          bedrock_eda_project_sync_status.projects[0].import_error | default('unknown error', true)
+          }}
+
+    - name: Verify Bedrock rulebook is available in EDA project
+      ansible.eda.rulebook_info:
+        name: "{{ bedrock_eda_rulebook }}"
+        project_name: "{{ bedrock_eda_project }}"
+      register: bedrock_eda_rulebook_info
+
+    - name: Assert Bedrock rulebook is indexed by EDA
+      ansible.builtin.assert:
+        that: bedrock_eda_rulebook_info.rulebooks | length > 0
+        fail_msg: >-
+          Rulebook {{ bedrock_eda_rulebook }} was not found after syncing
+          {{ bedrock_eda_project }} @ {{ bedrock_eda_scm_branch }}.
+          Confirm the file exists on that branch and re-run this job.
+
+    - name: Ensure EDA decision environment exists
+      ansible.builtin.include_role:
+        name: infra.aap_configuration.eda_decision_environments
+      vars:
+        eda_decision_environments:
+          - name: "{{ bedrock_eda_decision_environment }}"
+            description: Product Demos decision environment for Bedrock SQS rulebooks
+            organization: "{{ bedrock_apd_organization }}"
+            image_url: "{{ bedrock_eda_decision_environment_image }}"
+
+    - name: Ensure EDA AAP credential exists for run_job_template actions
+      ansible.builtin.include_role:
+        name: infra.aap_configuration.eda_credentials
+      vars:
+        eda_credentials:
+          - name: AAP Credential
+            description: RH AAP credential for Bedrock rulebook job launches
+            organization: "{{ bedrock_apd_organization }}"
+            credential_type: Red Hat Ansible Automation Platform
+            inputs:
+              host: "{{ bedrock_eda_aap_credential_host }}"
+              oauth_token: >-
+                {{
+                  lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN')
+                  | default(lookup('ansible.builtin.env', 'AAP_TOKEN'), true)
+                  | default(omit, true)
+                }}
+              username: >-
+                {{
+                  lookup('ansible.builtin.env', 'CONTROLLER_USERNAME')
+                  | default(lookup('ansible.builtin.env', 'AAP_USERNAME'), true)
+                  | default(omit, true)
+                }}
+              password: >-
+                {{
+                  lookup('ansible.builtin.env', 'CONTROLLER_PASSWORD')
+                  | default(lookup('ansible.builtin.env', 'AAP_PASSWORD'), true)
+                  | default(omit, true)
+                }}
+              verify_ssl: "{{ lookup('ansible.builtin.env', 'CONTROLLER_VERIFY_SSL') | default(false) | bool }}"
+
+    - name: Ensure EDA AWS credential exists for SQS source
+      ansible.builtin.include_role:
+        name: infra.aap_configuration.eda_credentials
+      vars:
+        eda_credentials:
+          - name: AWS
+            description: AWS credential for Bedrock SQS source
+            organization: "{{ bedrock_apd_organization }}"
+            credential_type: Amazon Web Services
+            inputs:
+              username: "{{ lookup('ansible.builtin.env', 'AWS_ACCESS_KEY_ID') | default(omit, true) }}"
+              password: "{{ lookup('ansible.builtin.env', 'AWS_SECRET_ACCESS_KEY') | default(omit, true) }}"
+              security_token: "{{ lookup('ansible.builtin.env', 'AWS_SESSION_TOKEN') | default(omit, true) }}"
+
+    - name: Look up existing Bedrock rulebook activation
+      ansible.eda.rulebook_activation_info:
+        name: "{{ bedrock_eda_activation_name }}"
+      register: bedrock_existing_activation
+
+    - name: Disable existing Bedrock rulebook activation before update
+      ansible.eda.rulebook_activation:
+        name: "{{ bedrock_eda_activation_name }}"
+        organization: "{{ bedrock_apd_organization }}"
+        state: disabled
+      when: bedrock_existing_activation.activations | length > 0
+
+    - name: Wait for Bedrock rulebook activation to stop
+      ansible.eda.rulebook_activation_info:
+        name: "{{ bedrock_eda_activation_name }}"
+      register: bedrock_activation_stop_wait
+      until: >-
+        not bedrock_activation_stop_wait.activations[0].is_enabled
+        and bedrock_activation_stop_wait.activations[0].status
+        not in ['running', 'starting', 'pending']
+      retries: 30
+      delay: 10
+      when: bedrock_existing_activation.activations | length > 0
+
+    - name: Configure Bedrock EDA rulebook activation
+      ansible.builtin.include_role:
+        name: infra.aap_configuration.eda_rulebook_activations
+      vars:
+        eda_rulebook_activations:
+          - name: "{{ bedrock_eda_activation_name }}"
+            description: >-
+              Listen on SQS {{ bedrock_event_queue_name }} and launch
+              Bedrock Demo - Post AO Webhook for bedrock_troubleshoot events.
+            organization: "{{ bedrock_apd_organization }}"
+            project: "{{ bedrock_eda_project }}"
+            rulebook: "{{ bedrock_eda_rulebook }}"
+            decision_environment: "{{ bedrock_eda_decision_environment }}"
+            eda_credentials:
+              - AAP Credential
+              - AWS
+            enabled: true
+            restart_policy: always
+            extra_vars:
+              aws_region: "{{ aws_region }}"
+              bedrock_event_queue_name: "{{ bedrock_event_queue_name }}"
+              ao_webhook_url: "{{ ao_webhook_url }}"
+              ao_webhook_client_id: "{{ ao_webhook_client_id }}"
+              ao_webhook_client_secret: "{{ ao_webhook_client_secret }}"
+              ao_webhook_validate_certs: "{{ ao_webhook_validate_certs }}"
+
+    - name: Show Bedrock EDA activation ready
+      ansible.builtin.debug:
+        msg: >-
+          Activation {{ bedrock_eda_activation_name }} is enabled.
+          Publish with Bedrock Demo - Publish Troubleshooting Event
+          (target_host=aws-rhel10) to smoke-test SQS → EDA → AO.

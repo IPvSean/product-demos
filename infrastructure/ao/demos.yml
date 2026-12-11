@@ -21,6 +21,11 @@ ao_litemaas_credential_name: LiteMaaS
 ao_llm_credential_name: APD LiteMaaS
 ao_llm_integration_name: APD LiteMaaS
 ao_llm_model: qwen3-235b
+# Bedrock Automated Troubleshooting uses a separate AO LLM Provider (not LiteMaaS).
+ao_bedrock_controller_credential_name: Bedrock AI
+ao_bedrock_llm_credential_name: APD Bedrock
+ao_bedrock_llm_integration_name: APD Bedrock
+ao_bedrock_model: bedrock-claude
 # community.general (Mattermost module) ships in the APD EE image.
 ao_execution_environment_name: Product Demos EE
 
@@ -233,3 +238,104 @@ ao_demos:
     requires_cloud_stack: false
     requires_mattermost: false
     job_templates: []
+
+  # AWS Bedrock Automated Troubleshooting — nginx on aws-rhel10 (Deploy Cloud Stack).
+  # Agent steps bind APD Bedrock (Setup Bedrock), not LiteMaaS. JT names must match
+  # aws-bedrock-automated-troubleshooting/ao/*.json and the Bedrock MCP plan.
+  - slug: aws-bedrock-automated-troubleshooting
+    enabled: true
+    workflow: aws-bedrock-automated-troubleshooting/ao/aws-bedrock-automated-troubleshooting.json
+    inventory_limit: aws-rhel10
+    requires_cloud_stack: true
+    cloud_stack_hosts:
+      - aws-rhel10
+    requires_mattermost: false
+    requires_openflake: true
+    requires_bedrock: true
+    job_templates:
+      - name: Bedrock Demo - Gather Host Evidence
+        playbook: aws-bedrock-automated-troubleshooting/playbooks/gather_host_evidence.yml
+        credentials:
+          - machine
+        limit: aws-rhel10
+      - name: Bedrock Demo - Open OpenFlake Incident
+        playbook: aws-bedrock-automated-troubleshooting/playbooks/openflake_open_incident.yml
+        credentials:
+          - openflake
+        ask_variables_on_launch: true
+      - name: Bedrock Demo - Update OpenFlake Incident
+        playbook: aws-bedrock-automated-troubleshooting/playbooks/openflake_update_incident.yml
+        credentials:
+          - openflake
+        ask_variables_on_launch: true
+      - name: Bedrock Demo - Apply Nginx Golden Config
+        playbook: aws-bedrock-automated-troubleshooting/playbooks/nginx_golden_config.yml
+        credentials:
+          - machine
+        limit: aws-rhel10
+      - name: Bedrock Demo - Validate Service Healthy
+        playbook: aws-bedrock-automated-troubleshooting/playbooks/validate_service_healthy.yml
+        credentials:
+          - machine
+        limit: aws-rhel10
+      - name: Bedrock Demo - Inject Nginx Fault
+        playbook: aws-bedrock-automated-troubleshooting/playbooks/inject_nginx_fault.yml
+        credentials:
+          - machine
+        limit: aws-rhel10
+        ask_variables_on_launch: false
+        survey:
+          name: Inject nginx fault
+          description: >-
+            Break nginx on the Deploy Cloud Stack host before the AO show.
+            Outside the AO canvas.
+          spec:
+            - question_name: Target hosts
+              type: text
+              variable: target_hosts
+              required: true
+              default: aws-rhel10
+              question_description: Inventory limit (default aws-rhel10).
+      - name: Bedrock Demo - Publish Troubleshooting Event
+        playbook: aws-bedrock-automated-troubleshooting/playbooks/publish_troubleshooting_event.yml
+        credentials:
+          - aws
+        ask_variables_on_launch: false
+        survey:
+          name: Publish SQS troubleshooting event
+          description: Presenter signal for EDA → AO webhook (optional path).
+          spec:
+            - question_name: Target host
+              type: text
+              variable: target_host
+              required: true
+              default: aws-rhel10
+              question_description: Inventory hostname written into the SQS event.
+            - question_name: AWS Region
+              type: text
+              variable: aws_region
+              required: true
+              default: us-east-1
+      - name: Bedrock Demo - Post AO Webhook
+        playbook: aws-bedrock-automated-troubleshooting/playbooks/post_ao_webhook.yml
+        credentials: []
+        ask_variables_on_launch: true
+      - name: Bedrock Demo - Setup SQS Queue
+        playbook: aws-bedrock-automated-troubleshooting/playbooks/setup_sqs_queue.yml
+        credentials:
+          - aws
+        ask_variables_on_launch: false
+        survey:
+          name: Setup Bedrock SQS queue
+          description: Create aap-bedrock-troubleshooting (once per lab).
+          spec:
+            - question_name: AWS Region
+              type: text
+              variable: aws_region
+              required: true
+              default: us-east-1
+            - question_name: Queue name
+              type: text
+              variable: bedrock_event_queue_name
+              required: true
+              default: aap-bedrock-troubleshooting

@@ -41,6 +41,18 @@ Detect unauthorized changes to `/etc/ssh/sshd_config` via Linux audit, route eve
 |--------------|-------------|
 | **Vault** | Install or remove HashiCorp Vault on an OpenShift cluster via the HashiCorp Helm chart (dev mode). Install seeds the KV v2 secrets engine and userpass auth with sample credentials. |
 
+### AWS Bedrock Automated Troubleshooting
+
+Agentic nginx remediation on **aws-rhel10** (Deploy Cloud Stack) with Bedrock + OpenFlake. Do not use LiteMaaS for the agent steps.
+
+| Resource | Description |
+|----------|-------------|
+| [**AWS Bedrock Automated Troubleshooting**](docs/aws-bedrock-automated-troubleshooting.md) | Four install surfaces, presenter order, AO canvas |
+| **Infrastructure ǀ AWS - Setup Bedrock** | Access check + LiteLLM on aws-rhel10 → Controller **Bedrock AI** |
+| **Infrastructure ǀ AWS - Setup Bedrock SQS Monitoring** | SQS queue + EDA → AO webhook |
+
+**Prerequisite:** [Deploy Cloud Stack in AWS](../cloud/docs/deploy-cloud-stack.md) for `aws-rhel10`, plus AO Install and OpenFlake.
+
 ### Shared services (Mattermost + Gitea + OpenFlake)
 
 #### Workflows

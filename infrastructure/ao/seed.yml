@@ -87,6 +87,9 @@
     - name: Run demo preflight checks
       ansible.builtin.include_tasks: tasks/preflight.yml
 
+    - name: Wire Controller Bedrock AI into AO as LLM Provider
+      ansible.builtin.include_tasks: tasks/wire_bedrock_integration.yml
+
     - name: Provision AAP project and job templates for enabled demos
       ansible.builtin.include_tasks: tasks/provision_aap_demos.yml
 
@@ -96,6 +99,9 @@
 
     - name: Ensure AO CI/CD webhook service account
       ansible.builtin.include_tasks: tasks/wire_ao_cicd_service_account.yml
+
+    - name: Ensure AO Bedrock webhook service account
+      ansible.builtin.include_tasks: tasks/wire_ao_bedrock_service_account.yml
 
     - name: Synchronize enabled AO workflow exports
       ansible.builtin.include_tasks: tasks/sync_demos.yml
@@ -307,6 +313,37 @@
                 else [
                   'AO LLM: not wired — ensure Controller LiteMaaS is populated and attached to Install',
                 ]
+              )
+            )
+            + (
+              (
+                [
+                  'AO Bedrock LLM: ' ~ ao_bedrock_llm_integration_name
+                  ~ ' (model ' ~ (ao_bedrock_model_name | default(ao_bedrock_model))
+                  ~ ', id ' ~ ao_bedrock_llm_model_id ~ ')',
+                ]
+                + (
+                  [
+                    'AO Bedrock webhook URL: ' ~ ao_bedrock_webhook_url,
+                    'AO Bedrock webhook client_id: ' ~ ao_bedrock_client_id,
+                    'AO Bedrock webhook client_secret: ' ~ ao_bedrock_client_secret,
+                    'Paste those into Infrastructure | Setup Rulebook for Bedrock SQS',
+                  ]
+                  if (ao_bedrock_sa_ready | default(false) | bool)
+                  else []
+                )
+              )
+              if (
+                (ao_bedrock_present | default(false) | bool)
+                and (ao_bedrock_llm_model_id | default('') | length) > 0
+                and (ao_bedrock_llm_credential_id | default('') | length) > 0
+              )
+              else (
+                [
+                  'AO Bedrock: not wired — run Infrastructure | AWS - Setup Bedrock on aws-rhel10, then re-run Install',
+                ]
+                if (ao_bedrock_demos | default([]) | length) > 0
+                else []
               )
             )
           }}

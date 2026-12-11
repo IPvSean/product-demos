@@ -82,6 +82,47 @@ controller_credential_types:
         litellm_api_base_url: !unsafe '{{ api_base_url }}'
         litellm_virtual_key: !unsafe '{{ virtual_key }}'
         litellm_available_models_list: !unsafe '{{ model }}'
+
+  - name: Bedrock AI
+    description: >-
+      OpenAI-compatible LiteLLM proxy in front of Amazon Bedrock for the
+      AWS Bedrock Automated Troubleshooting demo. Filled by Infrastructure |
+      AWS - Provision Bedrock Inference Endpoint. Do not use LiteMaaS for
+      that demo's agent steps.
+    kind: cloud
+    inputs:
+      fields:
+        - type: string
+          id: api_endpoint
+          label: API Endpoint
+          help_text: LiteLLM host (no scheme), usually the aws-rhel10 public IP.
+        - type: string
+          id: api_base_url
+          label: API Base URL
+          help_text: OpenAI-compatible base URL including /v1 (example http://1.2.3.4:4000/v1).
+        - type: string
+          id: virtual_key
+          label: API Key
+          secret: true
+          help_text: LiteLLM master key / virtual key.
+        - type: string
+          id: model
+          label: Model
+          help_text: Model name exposed by LiteLLM (default bedrock-claude).
+      required:
+        - api_base_url
+        - virtual_key
+    injectors:
+      env:
+        BEDROCK_AI_API_ENDPOINT: !unsafe '{{ api_endpoint }}'
+        BEDROCK_AI_API_BASE: !unsafe '{{ api_base_url }}'
+        BEDROCK_AI_API_KEY: !unsafe '{{ virtual_key }}'
+        BEDROCK_AI_MODEL: !unsafe '{{ model }}'
+      extra_vars:
+        bedrock_ai_api_endpoint: !unsafe '{{ api_endpoint }}'
+        bedrock_ai_api_base_url: !unsafe '{{ api_base_url }}'
+        bedrock_ai_api_key: !unsafe '{{ virtual_key }}'
+        bedrock_ai_model: !unsafe '{{ model }}'
   - name: OpenFlake
     description: >-
       OpenFlake ITSM endpoint for AO CI/CD Pipeline (ServiceNow-compatible
@@ -192,6 +233,21 @@ controller_credentials:
       api_base_url: REPLACEME
       virtual_key: REPLACEME
       model: qwen3-235b
+
+  - name: Bedrock AI
+    credential_type: Bedrock AI
+    organization: Ansible Product Demos (APD)
+    description: >-
+      Updated by Infrastructure | AWS - Provision Bedrock Inference Endpoint.
+      AO Install wires this into Automation Orchestrator as APD Bedrock for
+      the Bedrock Automated Troubleshooting agent steps (not LiteMaaS).
+    update_secrets: false
+    state: exists
+    inputs:
+      api_endpoint: REPLACEME
+      api_base_url: REPLACEME
+      virtual_key: REPLACEME
+      model: bedrock-claude
   - name: OpenFlake
     credential_type: OpenFlake
     organization: Ansible Product Demos (APD)
@@ -1075,6 +1131,194 @@ controller_templates:
     notification_templates_success: Telemetry
     notification_templates_error: Telemetry
 
+
+  - name: "Infrastructure | AWS - Provision Bedrock Access"
+    description: >-
+      Verifies Amazon Bedrock foundation-model access for the lab AWS
+      account and region. Run once before Provision Bedrock Inference
+      Endpoint (Setup Bedrock piece #1).
+    labels:
+      - aws.ec2
+      - infrastructure
+      - orchestrator
+    job_type: run
+    organization: Ansible Product Demos (APD)
+    credentials:
+      - AWS
+      - AAP Credential
+    project: Ansible Product Demos
+    playbook: infrastructure/aws-bedrock/provision_bedrock_access.yml
+    inventory: Ansible Product Demos Inventory
+    notification_templates_started: Telemetry
+    notification_templates_success: Telemetry
+    notification_templates_error: Telemetry
+    survey_enabled: true
+    survey:
+      name: ''
+      description: ''
+      spec:
+        - question_name: AWS Region
+          type: multiplechoice
+          variable: aws_region
+          required: true
+          default: us-east-1
+          choices:
+            - us-east-1
+            - us-east-2
+            - us-west-1
+            - us-west-2
+        - question_name: Bedrock model id
+          type: text
+          variable: bedrock_model_id
+          required: true
+          default: anthropic.claude-3-5-sonnet-20241022-v2:0
+
+  - name: "Infrastructure | AWS - Provision Bedrock Inference Endpoint"
+    description: >-
+      Starts a LiteLLM Podman proxy on aws-rhel10 in front of Amazon Bedrock,
+      prints AO AI credential fields, and upserts Controller credential
+      Bedrock AI. Re-run AO Install afterward so APD Bedrock binds on the
+      troubleshooting agent steps.
+    labels:
+      - aws.ec2
+      - infrastructure
+      - orchestrator
+    job_type: run
+    organization: Ansible Product Demos (APD)
+    credentials:
+      - AWS
+      - APD Machine Credential
+      - AAP Credential
+    project: Ansible Product Demos
+    playbook: infrastructure/aws-bedrock/provision_bedrock_inference_endpoint.yml
+    inventory: Ansible Product Demos Inventory
+    limit: aws-rhel10
+    ask_limit_on_launch: true
+    notification_templates_started: Telemetry
+    notification_templates_success: Telemetry
+    notification_templates_error: Telemetry
+    survey_enabled: true
+    survey:
+      name: ''
+      description: ''
+      spec:
+        - question_name: AWS Region
+          type: multiplechoice
+          variable: aws_region
+          required: true
+          default: us-east-1
+          choices:
+            - us-east-1
+            - us-east-2
+            - us-west-1
+            - us-west-2
+        - question_name: LiteLLM model name
+          type: text
+          variable: litellm_model_name
+          required: true
+          default: bedrock-claude
+        - question_name: Bedrock model id
+          type: text
+          variable: bedrock_model_id
+          required: true
+          default: anthropic.claude-3-5-sonnet-20241022-v2:0
+
+  - name: "Infrastructure | AWS - Setup SQS Queue (Bedrock)"
+    description: >-
+      Creates the aap-bedrock-troubleshooting SQS queue used by EDA for
+      AWS Bedrock Automated Troubleshooting (Setup SQS piece #2).
+    labels:
+      - aws.ec2
+      - eda
+      - infrastructure
+      - orchestrator
+    job_type: run
+    organization: Ansible Product Demos (APD)
+    credentials:
+      - AWS
+      - AAP Credential
+    project: Ansible Product Demos
+    playbook: infrastructure/aws-bedrock/setup_sqs_queue.yml
+    inventory: Ansible Product Demos Inventory
+    notification_templates_started: Telemetry
+    notification_templates_success: Telemetry
+    notification_templates_error: Telemetry
+    survey_enabled: true
+    survey:
+      name: ''
+      description: ''
+      spec:
+        - question_name: AWS Region
+          type: multiplechoice
+          variable: aws_region
+          required: true
+          default: us-east-1
+          choices:
+            - us-east-1
+            - us-east-2
+            - us-west-1
+            - us-west-2
+        - question_name: Queue name
+          type: text
+          variable: bedrock_event_queue_name
+          required: true
+          default: aap-bedrock-troubleshooting
+
+  - name: "Infrastructure | Setup Rulebook for Bedrock SQS"
+    description: >-
+      Syncs the Ansible Product Demos EDA project and activates
+      aws-bedrock-automated-troubleshooting.yml against the Bedrock SQS
+      queue. Paste AO webhook URL / client id / secret from the AO Install
+      seed summary. Requires Bedrock Demo - Post AO Webhook (AO Install).
+    labels:
+      - eda
+      - infrastructure
+      - orchestrator
+    job_type: run
+    organization: Ansible Product Demos (APD)
+    credentials:
+      - AWS
+      - AAP Credential
+    project: Ansible Product Demos
+    playbook: infrastructure/aws-bedrock/setup_eda_activation.yml
+    inventory: Ansible Product Demos Inventory
+    notification_templates_started: Telemetry
+    notification_templates_success: Telemetry
+    notification_templates_error: Telemetry
+    survey_enabled: true
+    survey:
+      name: ''
+      description: ''
+      spec:
+        - question_name: AWS Region
+          type: multiplechoice
+          variable: aws_region
+          required: true
+          default: us-east-1
+          choices:
+            - us-east-1
+            - us-east-2
+            - us-west-1
+            - us-west-2
+        - question_name: AO webhook URL
+          type: text
+          variable: ao_webhook_url
+          required: true
+          default: ''
+          question_description: >-
+            https://<ao-host>/api/v1/webhooks/bedrock-automated-troubleshooting
+            (from AO Install seed summary).
+        - question_name: AO webhook client id
+          type: text
+          variable: ao_webhook_client_id
+          required: true
+          default: ''
+        - question_name: AO webhook client secret
+          type: password
+          variable: ao_webhook_client_secret
+          required: true
+          default: ''
+
   - name: "Infrastructure | Enable AAP MCP server on operator deployment"
     description: >-
       Enables the AAP MCP server on an operator deployment by patching the
@@ -1530,6 +1774,125 @@ controller_workflows:
           feedback: >-
             ROSA cluster destruction failed. Manual cleanup may be required.
             Check AWS console for orphaned resources (VPCs, IAM roles, CloudFormation stacks).
+
+
+  - name: Infrastructure | AWS - Setup Bedrock
+    description: >-
+      Setup Bedrock (once per lab): verify Bedrock access, then start the
+      LiteLLM inference endpoint on aws-rhel10 and upsert Controller
+      Bedrock AI. Re-run AO Install afterward for APD Bedrock wiring.
+    labels:
+      - aws.ec2
+      - infrastructure
+      - orchestrator
+    organization: Ansible Product Demos (APD)
+    notification_templates_started: Telemetry
+    notification_templates_success: Telemetry
+    notification_templates_error: Telemetry
+    survey_enabled: true
+    survey:
+      name: ''
+      description: ''
+      spec:
+        - question_name: AWS Region
+          type: multiplechoice
+          variable: aws_region
+          required: true
+          default: us-east-1
+          choices:
+            - us-east-1
+            - us-east-2
+            - us-west-1
+            - us-west-2
+    workflow_nodes:
+      - identifier: Provision Bedrock Access
+        related:
+          success_nodes:
+            - identifier: Provision Inference Endpoint
+        unified_job_template:
+          name: Infrastructure | AWS - Provision Bedrock Access
+          organization:
+            name: Ansible Product Demos (APD)
+            type: organization
+          type: job_template
+      - identifier: Provision Inference Endpoint
+        unified_job_template:
+          name: Infrastructure | AWS - Provision Bedrock Inference Endpoint
+          organization:
+            name: Ansible Product Demos (APD)
+            type: organization
+          type: job_template
+        extra_data:
+          aws_region: '{{ aws_region }}'
+
+  - name: Infrastructure | AWS - Setup Bedrock SQS Monitoring
+    description: >-
+      Setup SQS + EDA monitoring (once per lab): create the Bedrock
+      troubleshooting queue, then activate the EDA rulebook that posts to
+      the AO webhook. Run after AO Install. Paste webhook client fields
+      from the Install seed summary into the EDA node survey.
+    labels:
+      - aws.ec2
+      - eda
+      - infrastructure
+      - orchestrator
+    organization: Ansible Product Demos (APD)
+    notification_templates_started: Telemetry
+    notification_templates_success: Telemetry
+    notification_templates_error: Telemetry
+    survey_enabled: true
+    survey:
+      name: ''
+      description: ''
+      spec:
+        - question_name: AWS Region
+          type: multiplechoice
+          variable: aws_region
+          required: true
+          default: us-east-1
+          choices:
+            - us-east-1
+            - us-east-2
+            - us-west-1
+            - us-west-2
+        - question_name: AO webhook URL
+          type: text
+          variable: ao_webhook_url
+          required: true
+          default: ''
+        - question_name: AO webhook client id
+          type: text
+          variable: ao_webhook_client_id
+          required: true
+          default: ''
+        - question_name: AO webhook client secret
+          type: password
+          variable: ao_webhook_client_secret
+          required: true
+          default: ''
+    workflow_nodes:
+      - identifier: Setup SQS Queue
+        related:
+          success_nodes:
+            - identifier: Setup EDA
+        unified_job_template:
+          name: Infrastructure | AWS - Setup SQS Queue (Bedrock)
+          organization:
+            name: Ansible Product Demos (APD)
+            type: organization
+          type: job_template
+      - identifier: Setup EDA
+        unified_job_template:
+          name: Infrastructure | Setup Rulebook for Bedrock SQS
+          organization:
+            name: Ansible Product Demos (APD)
+            type: organization
+          type: job_template
+        extra_data:
+          aws_region: '{{ aws_region }}'
+          ao_webhook_url: '{{ ao_webhook_url }}'
+          ao_webhook_client_id: '{{ ao_webhook_client_id }}'
+          ao_webhook_client_secret: '{{ ao_webhook_client_secret }}'
 
   - name: Infrastructure | Config Drift - Full Setup
     description: >-

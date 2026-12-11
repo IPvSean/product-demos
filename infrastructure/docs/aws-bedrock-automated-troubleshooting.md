@@ -1,0 +1,89 @@
+# AWS Bedrock Automated Troubleshooting
+
+Agentic troubleshooting on **aws-rhel10** from [Deploy Cloud Stack in AWS](../../cloud/docs/deploy-cloud-stack.md). Nginx is only the scenario: gather evidence → Bedrock plan (AAP MCP) → OpenFlake → approve → golden config / reject.
+
+Upstream source: [ansible-tmm/aap-orchestrator-demos](https://github.com/ansible-tmm/aap-orchestrator-demos) (`aws-bedrock-automated-troubleshooting/`). Marketplace card: [AWS Bedrock Automated Troubleshooting](https://ansible-tmm.github.io/aap-orchestrator-demos/demos/aws-bedrock-automated-troubleshooting/).
+
+Do **not** bind LiteMaaS on this workflow's agent steps. Use **APD Bedrock** from Setup Bedrock.
+
+## Four install surfaces
+
+| # | Installable | Where | Purpose |
+|---|---|---|---|
+| 1 | **Infrastructure ǀ AWS - Setup Bedrock** | APD setup workflow | Bedrock access + LiteLLM on aws-rhel10 → Controller **Bedrock AI** |
+| 2 | **Infrastructure ǀ AWS - Setup Bedrock SQS Monitoring** | APD setup workflow | SQS queue + EDA → AO webhook |
+| 3 | **Bedrock Demo - Inject Nginx Fault** | Seeded by AO Install | Presenter break (outside AO canvas); default **aws-rhel10** |
+| 4 | **AWS Bedrock Automated Troubleshooting** | AO workflow + JTs | Manual + SQS triggers → remediate / close |
+
+## Prerequisites
+
+1. **Deploy Cloud Stack in AWS** so inventory has **aws-rhel10**
+2. **Infrastructure ǀ AWS - Deploy Shared Services** (or OpenFlake alone) for ITSM
+3. **Infrastructure ǀ Enable AAP MCP server on operator deployment** so Bedrock Plan Remediation can list job templates
+4. AWS credential with Bedrock invoke + SQS in the lab region
+
+## Presenter order
+
+1. Run **Setup Bedrock** (region matching the stack). Confirm job output prints `base_url` / `api_key` / `model`, and Controller **Bedrock AI** is filled.
+2. Run **Infrastructure ǀ Automation Orchestrator ǀ Install** (or re-run). Seed summary should show **AO Bedrock LLM** and webhook client fields.
+3. Run **Setup Bedrock SQS Monitoring**. Paste webhook URL / client id / secret from the seed summary into the survey.
+4. Launch **Bedrock Demo - Inject Nginx Fault** (limit **aws-rhel10**).
+5. Start the show either:
+   - AO manual trigger **Manual Troubleshooting Start** (host default **aws-rhel10**), or
+   - **Bedrock Demo - Publish Troubleshooting Event** (`target_host=aws-rhel10`) so EDA posts the webhook
+
+## Main workflow (AO)
+
+Happy path (do not reorder):
+
+Manual **or** SQS webhook → Gather Host Evidence → Bedrock Plan Remediation (agentic + AAP MCP; does **not** launch JTs) → Open OpenFlake Incident (includes AI plan) → Approve Remediation
+
+- **Approved** → Run Recommended JT (`Bedrock Demo - Apply Nginx Golden Config`) → Validate Service Healthy → Bedrock Close Summary → Close OpenFlake
+- **Rejected** → Bedrock Rejection Note → Update OpenFlake (work note only; no host changes)
+
+Inject-fault stays outside this canvas.
+
+Exact JT names the agent must see:
+
+| JT name | Playbook (upstream) |
+|---|---|
+| Bedrock Demo - Gather Host Evidence | `playbooks/gather_host_evidence.yml` |
+| Bedrock Demo - Open OpenFlake Incident | `playbooks/openflake_open_incident.yml` |
+| Bedrock Demo - Update OpenFlake Incident | `playbooks/openflake_update_incident.yml` |
+| Bedrock Demo - Apply Nginx Golden Config | `playbooks/nginx_golden_config.yml` |
+| Bedrock Demo - Validate Service Healthy | `playbooks/validate_service_healthy.yml` |
+
+## Credentials
+
+| Credential | Role |
+|---|---|
+| AWS | SQS + Bedrock invoke |
+| APD Machine Credential | Host JTs on aws-rhel10 |
+| OpenFlake | Incident open / update / close |
+| APD AAP Token (AO) | Every `aap_job_template` node + MCP |
+| APD Bedrock (AO) | Both agentic Bedrock nodes |
+| Bedrock AI (Controller) | Source for APD Bedrock; filled by Setup Bedrock |
+
+## EDA extras
+
+Rulebook: [`extensions/eda/rulebooks/aws-bedrock-automated-troubleshooting.yml`](../../extensions/eda/rulebooks/aws-bedrock-automated-troubleshooting.yml)
+
+```yaml
+aws_region: us-east-1
+bedrock_event_queue_name: aap-bedrock-troubleshooting
+ao_webhook_url: https://<ao-host>/api/v1/webhooks/bedrock-automated-troubleshooting
+ao_webhook_client_id: <from Install seed summary>
+ao_webhook_client_secret: <from Install seed summary>
+ao_webhook_validate_certs: false
+```
+
+SQS JSON is `event.body` (not `event.payload`). `requested_action` must be `bedrock_troubleshoot`.
+
+## Related demos
+
+| Demo | Description |
+|------|-------------|
+| [Deploy Cloud Stack](../../cloud/docs/deploy-cloud-stack.md) | Provides **aws-rhel10** |
+| [Automation Orchestrator](./automation-orchestrator.md) | Install / seed / LiteMaaS vs Bedrock |
+| [AWS Deploy Shared Services](./shared-services.md) | OpenFlake path |
+| [OpenFlake](./openflake.md) | ITSM alone |

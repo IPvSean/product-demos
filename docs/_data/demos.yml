@@ -1820,6 +1820,32 @@
     playbooks: 1
   github_path: infrastructure/opa/add-policy.yml
 
+- slug: aws-bedrock-automated-troubleshooting
+  readme_path: infrastructure/docs/aws-bedrock-automated-troubleshooting.md
+  title: "AWS Bedrock Automated Troubleshooting"
+  subtitle: "Bedrock + OpenFlake remediation on aws-rhel10"
+  category: infrastructure
+  status: active
+  featured: false
+  author: "Sean Cavanaugh"
+  author_url: "https://github.com/IPvSean"
+  tags:
+    - Workflow
+    - AWS
+    - Bedrock
+    - Orchestrator
+    - OpenFlake
+    - EDA
+  thumbnail:
+    gradient: "linear-gradient(135deg, #0f766e 0%, #134e4a 100%)"
+    icon: "🧠"
+  blurb: "Inject an nginx fault on aws-rhel10, let Bedrock plan remediation via AAP MCP, open OpenFlake, then approve golden-config or escalate with an AI rejection note."
+  stats:
+    workflows: 3
+    playbooks: 12
+  url: /demos/aws-bedrock-automated-troubleshooting/
+  github_path: infrastructure/setup.yml
+
 - slug: automation-orchestrator
   readme_path: infrastructure/docs/automation-orchestrator.md
   title: "Infrastructure | Automation Orchestrator — Hub (Start Here)"

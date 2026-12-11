@@ -126,6 +126,16 @@
         | list
       }}
 
+- name: Collect demos that prefer Bedrock AI
+  ansible.builtin.set_fact:
+    ao_bedrock_demos: >-
+      {{
+        ao_enabled_demos
+        | selectattr('requires_bedrock', 'defined')
+        | selectattr('requires_bedrock')
+        | list
+      }}
+
 - name: Detect aws_gitea host for CI/CD demos
   when: ao_gitea_demos | length > 0
   ansible.builtin.set_fact:
