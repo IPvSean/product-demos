@@ -4,7 +4,7 @@
   sources:
     - name: bedrock_troubleshooting_sqs
       amazon.aws.aws_sqs_queue:
-        region: "{{ aws_region | default('us-east-1') }}"
+        region: "{{ aws_region | default('us-east-2') }}"
         name: "{{ bedrock_event_queue_name | default('aap-bedrock-troubleshooting') }}"
         delay_seconds: 5
   rules:

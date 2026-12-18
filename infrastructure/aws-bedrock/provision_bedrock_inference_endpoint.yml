@@ -8,11 +8,14 @@
   become: true
   gather_facts: true
   vars:
-    aws_region: "{{ aws_region | default('us-east-1') }}"
-    bedrock_model_id: "{{ bedrock_model_id | default('anthropic.claude-3-5-sonnet-20241022-v2:0') }}"
-    litellm_model_name: "{{ litellm_model_name | default('bedrock-claude') }}"
-    litellm_port: "{{ litellm_port | default(4000) }}"
-    litellm_api_key: "{{ litellm_api_key | default('sk-bedrock-demo-key') }}"
+    # Do not self-assign survey vars (aws_region, bedrock_model_id, …) — that
+    # recurses under ansible-core templating. Default at use / via underscore names.
+    _bedrock_aws_region: "{{ aws_region | default('us-east-2') }}"
+    _bedrock_model_id: >-
+      {{ bedrock_model_id | default('anthropic.claude-3-5-sonnet-20241022-v2:0') }}
+    _litellm_model_name: "{{ litellm_model_name | default('bedrock-claude') }}"
+    _litellm_port: "{{ litellm_port | default(4000) }}"
+    _litellm_api_key: "{{ litellm_api_key | default('sk-bedrock-demo-key') }}"
     litellm_config_path: /opt/bedrock-litellm/config.yaml
     litellm_container_name: bedrock-litellm
 
@@ -34,13 +37,13 @@
         mode: "0600"
         content: |
           model_list:
-            - model_name: {{ litellm_model_name }}
+            - model_name: {{ _litellm_model_name }}
               litellm_params:
-                model: bedrock/{{ bedrock_model_id }}
-                aws_region_name: {{ aws_region }}
+                model: bedrock/{{ _bedrock_model_id }}
+                aws_region_name: {{ _bedrock_aws_region }}
 
           general_settings:
-            master_key: {{ litellm_api_key }}
+            master_key: {{ _litellm_api_key }}
 
     - name: Stop existing LiteLLM container when present
       ansible.builtin.command:
@@ -55,26 +58,26 @@
           podman run -d
           --name {{ litellm_container_name }}
           --restart=always
-          -p {{ litellm_port }}:4000
+          -p {{ _litellm_port }}:4000
           -v {{ litellm_config_path }}:/app/config.yaml:Z
           -e AWS_ACCESS_KEY_ID
           -e AWS_SECRET_ACCESS_KEY
           -e AWS_SESSION_TOKEN
-          -e AWS_DEFAULT_REGION={{ aws_region }}
-          -e AWS_REGION={{ aws_region }}
+          -e AWS_DEFAULT_REGION={{ _bedrock_aws_region }}
+          -e AWS_REGION={{ _bedrock_aws_region }}
           ghcr.io/berriai/litellm:main-latest
           --config /app/config.yaml --port 4000
       environment:
         AWS_ACCESS_KEY_ID: "{{ lookup('env', 'AWS_ACCESS_KEY_ID') | default('', true) }}"
         AWS_SECRET_ACCESS_KEY: "{{ lookup('env', 'AWS_SECRET_ACCESS_KEY') | default('', true) }}"
         AWS_SESSION_TOKEN: "{{ lookup('env', 'AWS_SESSION_TOKEN') | default('', true) }}"
-        AWS_DEFAULT_REGION: "{{ aws_region }}"
+        AWS_DEFAULT_REGION: "{{ _bedrock_aws_region }}"
       register: litellm_run
       changed_when: litellm_run.rc == 0
 
     - name: Wait for LiteLLM health
       ansible.builtin.uri:
-        url: "http://127.0.0.1:{{ litellm_port }}/health"
+        url: "http://127.0.0.1:{{ _litellm_port }}/health"
         status_code: [200, 401]
       register: litellm_health
       retries: 20
@@ -94,23 +97,23 @@
             public_ip_address
             | default(ansible_host, true)
             | default(inventory_hostname, true)
-          }}:{{ litellm_port }}/v1
-        bedrock_ai_api_key: "{{ litellm_api_key }}"
-        bedrock_ai_model: "{{ litellm_model_name }}"
+          }}:{{ _litellm_port }}/v1
+        bedrock_ai_api_key: "{{ _litellm_api_key }}"
+        bedrock_ai_model: "{{ _litellm_model_name }}"
       no_log: true
 
     - name: Print AO credential binding values
       ansible.builtin.debug:
         msg:
-          - "LiteLLM is listening on port {{ litellm_port }}"
+          - "LiteLLM is listening on port {{ _litellm_port }}"
           - "AO AI credential base_url: {{ bedrock_ai_base_url }}"
-          - "AO AI credential api_key: {{ litellm_api_key }}"
-          - "AO AI credential / agent model name: {{ litellm_model_name }}"
-          - "Underlying Bedrock model id: {{ bedrock_model_id }}"
+          - "AO AI credential api_key: {{ _litellm_api_key }}"
+          - "AO AI credential / agent model name: {{ _litellm_model_name }}"
+          - "Underlying Bedrock model id: {{ _bedrock_model_id }}"
           - "Controller credential 'Bedrock AI' is updated for AO Install."
           - "Bind APD Bedrock (not LiteMaaS) on both Bedrock agent steps."
           - >-
-            Ensure the AWS security group for this host allows TCP {{ litellm_port }}
+            Ensure the AWS security group for this host allows TCP {{ _litellm_port }}
             from AO / AAP workers when they reach the proxy over the public IP.
 
     - name: Publish Bedrock AI Controller credential from the first host

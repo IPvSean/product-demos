@@ -20,8 +20,9 @@
         lookup('ansible.builtin.env', 'CONTROLLER_HOST')
         | regex_replace('/$', '')
       }}/api/controller
-    aws_region: "{{ aws_region | default('us-east-1') }}"
-    ao_webhook_validate_certs: "{{ ao_webhook_validate_certs | default(false) | bool }}"
+    # Do not self-assign survey vars — that recurses under ansible-core templating.
+    _bedrock_aws_region: "{{ aws_region | default('us-east-2') }}"
+    _ao_webhook_validate_certs: "{{ ao_webhook_validate_certs | default(false) | bool }}"
 
   tasks:
     - name: Require AO webhook extras for EDA activation
@@ -69,7 +70,7 @@
     - name: Show EDA activation parameters
       ansible.builtin.debug:
         msg:
-          - "Region: {{ aws_region }}"
+          - "Region: {{ _bedrock_aws_region }}"
           - "Queue: {{ bedrock_event_queue_name }}"
           - "Rulebook: {{ bedrock_eda_rulebook }}"
           - "Activation: {{ bedrock_eda_activation_name }}"
@@ -300,12 +301,12 @@
             enabled: true
             restart_policy: always
             extra_vars:
-              aws_region: "{{ aws_region }}"
+              aws_region: "{{ _bedrock_aws_region }}"
               bedrock_event_queue_name: "{{ bedrock_event_queue_name }}"
               ao_webhook_url: "{{ ao_webhook_url }}"
               ao_webhook_client_id: "{{ ao_webhook_client_id }}"
               ao_webhook_client_secret: "{{ ao_webhook_client_secret }}"
-              ao_webhook_validate_certs: "{{ ao_webhook_validate_certs }}"
+              ao_webhook_validate_certs: "{{ _ao_webhook_validate_certs }}"
 
     - name: Show Bedrock EDA activation ready
       ansible.builtin.debug:

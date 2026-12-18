@@ -7,9 +7,13 @@
   connection: local
   gather_facts: false
   vars:
-    aws_region: "{{ aws_region | default('us-east-1') }}"
-    aws_profile: "{{ aws_profile | default(lookup('env', 'AWS_PROFILE'), true) | default('saml', true) }}"
-    bedrock_model_id: "{{ bedrock_model_id | default('anthropic.claude-3-5-sonnet-20241022-v2:0') }}"
+    # Local CLI profile only. Controller AWS creds inject AWS_ACCESS_KEY_ID and
+    # the python below ignores AWS_PROFILE when that is set. Do not self-assign
+    # aws_profile / aws_region — that recurses under ansible-core templating.
+    _bedrock_aws_profile: "{{ lookup('env', 'AWS_PROFILE') | default('', true) }}"
+    _bedrock_aws_region: "{{ aws_region | default('us-east-2') }}"
+    _bedrock_model_id: >-
+      {{ bedrock_model_id | default('anthropic.claude-3-5-sonnet-20241022-v2:0') }}
 
   tasks:
     - name: List Bedrock foundation models (sanity check)
@@ -22,14 +26,14 @@
       register: bedrock_list
       changed_when: false
       environment:
-        AWS_PROFILE: "{{ aws_profile }}"
-        AWS_DEFAULT_REGION: "{{ aws_region }}"
+        AWS_PROFILE: "{{ _bedrock_aws_profile }}"
+        AWS_DEFAULT_REGION: "{{ _bedrock_aws_region }}"
 
     - name: Show Bedrock access summary
       ansible.builtin.debug:
         msg:
-          - "Region: {{ aws_region }}"
-          - "Preferred model id: {{ bedrock_model_id }}"
+          - "Region: {{ _bedrock_aws_region }}"
+          - "Preferred model id: {{ _bedrock_model_id }}"
           - "{{ bedrock_list.stdout }}"
           - "Next: run Infrastructure | AWS - Provision Bedrock Inference Endpoint on aws-rhel10."
-          - "Ensure the IAM principal can bedrock:InvokeModel for {{ bedrock_model_id }}."
+          - "Ensure the IAM principal can bedrock:InvokeModel for {{ _bedrock_model_id }}."

@@ -1162,7 +1162,7 @@ controller_templates:
           type: multiplechoice
           variable: aws_region
           required: true
-          default: us-east-1
+          default: us-east-2
           choices:
             - us-east-1
             - us-east-2
@@ -1207,7 +1207,7 @@ controller_templates:
           type: multiplechoice
           variable: aws_region
           required: true
-          default: us-east-1
+          default: us-east-2
           choices:
             - us-east-1
             - us-east-2
@@ -1253,7 +1253,7 @@ controller_templates:
           type: multiplechoice
           variable: aws_region
           required: true
-          default: us-east-1
+          default: us-east-2
           choices:
             - us-east-1
             - us-east-2
@@ -1295,7 +1295,7 @@ controller_templates:
           type: multiplechoice
           variable: aws_region
           required: true
-          default: us-east-1
+          default: us-east-2
           choices:
             - us-east-1
             - us-east-2
@@ -1799,7 +1799,7 @@ controller_workflows:
           type: multiplechoice
           variable: aws_region
           required: true
-          default: us-east-1
+          default: us-east-2
           choices:
             - us-east-1
             - us-east-2
@@ -1850,7 +1850,7 @@ controller_workflows:
           type: multiplechoice
           variable: aws_region
           required: true
-          default: us-east-1
+          default: us-east-2
           choices:
             - us-east-1
             - us-east-2

@@ -69,7 +69,7 @@ Exact JT names the agent must see:
 Rulebook: [`extensions/eda/rulebooks/aws-bedrock-automated-troubleshooting.yml`](../../extensions/eda/rulebooks/aws-bedrock-automated-troubleshooting.yml)
 
 ```yaml
-aws_region: us-east-1
+aws_region: us-east-2
 bedrock_event_queue_name: aap-bedrock-troubleshooting
 ao_webhook_url: https://<ao-host>/api/v1/webhooks/bedrock-automated-troubleshooting
 ao_webhook_client_id: <from Install seed summary>

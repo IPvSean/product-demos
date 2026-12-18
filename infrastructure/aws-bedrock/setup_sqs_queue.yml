@@ -3,13 +3,13 @@
   hosts: localhost
   connection: local
   gather_facts: false
-  tasks:
-    - name: Apply defaults
-      ansible.builtin.set_fact:
-        aws_region: "{{ aws_region | default('us-east-1') }}"
-        aws_profile: "{{ aws_profile | default(lookup('env', 'AWS_PROFILE'), true) | default('saml', true) }}"
-        bedrock_event_queue_name: "{{ bedrock_event_queue_name | default('aap-bedrock-troubleshooting') }}"
+  vars:
+    _bedrock_aws_profile: "{{ lookup('env', 'AWS_PROFILE') | default('', true) }}"
+    _bedrock_aws_region: "{{ aws_region | default('us-east-2') }}"
+    _bedrock_event_queue_name: >-
+      {{ bedrock_event_queue_name | default('aap-bedrock-troubleshooting') }}
 
+  tasks:
     - name: Create Bedrock troubleshooting event queue
       ansible.builtin.command:
         cmd: >-
@@ -22,9 +22,9 @@
       changed_when: sqs_create.rc == 0
       failed_when: sqs_create.rc != 0 and 'QueueAlreadyExists' not in sqs_create.stderr
       environment:
-        AWS_PROFILE: "{{ aws_profile }}"
-        AWS_DEFAULT_REGION: "{{ aws_region }}"
-        QUEUE_NAME: "{{ bedrock_event_queue_name }}"
+        AWS_PROFILE: "{{ _bedrock_aws_profile }}"
+        AWS_DEFAULT_REGION: "{{ _bedrock_aws_region }}"
+        QUEUE_NAME: "{{ _bedrock_event_queue_name }}"
 
     - name: Resolve queue URL
       ansible.builtin.command:
@@ -34,14 +34,14 @@
       register: sqs_url
       changed_when: false
       environment:
-        AWS_PROFILE: "{{ aws_profile }}"
-        AWS_DEFAULT_REGION: "{{ aws_region }}"
-        QUEUE_NAME: "{{ bedrock_event_queue_name }}"
+        AWS_PROFILE: "{{ _bedrock_aws_profile }}"
+        AWS_DEFAULT_REGION: "{{ _bedrock_aws_region }}"
+        QUEUE_NAME: "{{ _bedrock_event_queue_name }}"
 
     - name: Show queue details for EDA
       ansible.builtin.debug:
         msg:
-          - "Queue name: {{ bedrock_event_queue_name }}"
+          - "Queue name: {{ _bedrock_event_queue_name }}"
           - "Queue URL: {{ (sqs_url.stdout | from_json).QueueUrl }}"
-          - "Region: {{ aws_region }}"
+          - "Region: {{ _bedrock_aws_region }}"
           - "Next: configure the EDA rulebook activation on this queue."
