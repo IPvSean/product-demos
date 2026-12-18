@@ -18,11 +18,17 @@
   tasks:
     - name: List Bedrock foundation models (sanity check)
       ansible.builtin.command:
-        cmd: >-
-          python3 -c "import boto3, json, os; p=os.environ.pop('AWS_PROFILE', None); p=None if os.environ.get('AWS_ACCESS_KEY_ID') else p; s=boto3.Session(profile_name=p) if p else boto3.Session();
-          c=s.client('bedrock', region_name=os.environ['AWS_DEFAULT_REGION']);
-          models=c.list_foundation_models().get('modelSummaries', []);
-          print(json.dumps({'count': len(models), 'sample': [m.get('modelId') for m in models[:8]]}))"
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - -c
+          - >-
+            import boto3, json, os;
+            p = os.environ.pop('AWS_PROFILE', None);
+            p = None if os.environ.get('AWS_ACCESS_KEY_ID') else p;
+            s = boto3.Session(profile_name=p) if p else boto3.Session();
+            c = s.client('bedrock', region_name=os.environ['AWS_DEFAULT_REGION']);
+            models = c.list_foundation_models().get('modelSummaries', []);
+            print(json.dumps({'count': len(models), 'sample': [m.get('modelId') for m in models[:8]]}))
       register: bedrock_list
       changed_when: false
       environment:
