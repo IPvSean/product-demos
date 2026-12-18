@@ -546,10 +546,10 @@ controller_templates:
 
   - name: Infrastructure | AO Network Configuration | Install
     description: >-
-      Allow-lists the AAP gateway, AO route, and LiteMaaS hostnames on
-      Automation Orchestrator's integration URL allow-list and enables
-      private-network OIDC, then restarts the instance so the change takes
-      effect.
+      Allow-lists the AAP gateway, AO route, LiteMaaS, and Bedrock LiteLLM
+      hostnames on Automation Orchestrator's integration URL allow-list and
+      enables private-network OIDC, then restarts the instance so the change
+      takes effect.
     labels:
       - infrastructure
       - orchestrator

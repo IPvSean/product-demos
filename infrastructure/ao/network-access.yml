@@ -7,9 +7,9 @@
   vars:
     ao_namespace: automation-orchestrator
     ao_instance: automation-orchestrator
-    # LiteMaaS hostname from Install JT env injectors (Controller LiteMaaS cred).
-    # RHDP api_endpoint is typically a full URL (https://…); the allow-list
-    # needs a bare hostname, same as CONTROLLER_HOST / AAP above.
+    # LiteMaaS / Bedrock LiteLLM hostnames from Install JT env injectors.
+    # RHDP api_endpoint is typically a full URL (https://…); Bedrock's
+    # api_endpoint is often a bare IP. The allow-list needs a bare hostname.
     ao_litemaas_hostname: >-
       {{
         (
@@ -22,8 +22,32 @@
         | ansible.builtin.urlsplit('hostname')
         | default('', true)
       }}
+    ao_bedrock_host_raw: >-
+      {{
+        lookup('env', 'BEDROCK_AI_API_BASE')
+        | default(lookup('env', 'BEDROCK_AI_API_ENDPOINT'), true)
+        | default('', true)
+        | trim
+      }}
+    ao_bedrock_hostname: >-
+      {{
+        (
+          ao_bedrock_host_raw | ansible.builtin.urlsplit('hostname') | default('', true)
+          if (ao_bedrock_host_raw | regex_search('^https?://'))
+          else (ao_bedrock_host_raw | regex_replace('[:/].*$', ''))
+        )
+        | default('', true)
+        | trim
+      }}
     ao_extra_hosts: >-
-      {{ [ao_litemaas_hostname] if (ao_litemaas_hostname | default('') | length) > 0 else [] }}
+      {{
+        (
+          ([ao_litemaas_hostname] if (ao_litemaas_hostname | default('') | length) > 0 else [])
+          + ([ao_bedrock_hostname] if (ao_bedrock_hostname | default('') | length) > 0 else [])
+        )
+        | unique
+        | list
+      }}
 
     # AAP gateway hostname, from the AAP credential on the job template.
     # CONTROLLER_HOST is a URL; the allow-list takes a bare hostname.

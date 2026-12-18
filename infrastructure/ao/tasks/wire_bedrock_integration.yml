@@ -442,9 +442,23 @@
           enabled: true
           scope: global
         validate_certs: false
-        status_code: [200, 201]
+        status_code: [200, 201, 422]
+        return_content: true
       register: ao_bedrock_integration_create
       no_log: true
+
+    - name: Fail when AO Bedrock integration create is rejected
+      when:
+        - ao_existing_bedrock_integration | length == 0
+        - (ao_bedrock_integration_create.status | default(0) | int) == 422
+      ansible.builtin.fail:
+        msg: >-
+          AO rejected APD Bedrock integration create (HTTP 422).
+          base_url={{ ao_bedrock_base_url | default('') }}
+          endpoint_host={{ ao_bedrock_endpoint_host | default('') }}
+          detail={{ ao_bedrock_integration_create.json | default(ao_bedrock_integration_create.content | default('')) }}.
+          Confirm the Bedrock LiteLLM host is on APP_INTEGRATION_URL_ALLOWED_HOSTS
+          (Install network-access allow-lists BEDROCK_AI_* when the credential is attached).
 
     - name: Update AO Bedrock integration
       when: ao_existing_bedrock_integration | length > 0
