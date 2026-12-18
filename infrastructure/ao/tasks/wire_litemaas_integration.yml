@@ -107,7 +107,7 @@
           _lm_key
           if (
             (_lm_key | length) > 0
-            and not (_lm_key is match('^\\$encrypted\\$'))
+            and not (_lm_key | string).startswith('$encrypted$')
             and (_lm_key | lower) not in ['replaceme', 'replace_me', 'changeme']
           )
           else ''
@@ -140,7 +140,7 @@
         and (ao_llm_api_key | default('') | length) > 0
         and (ao_llm_base_url | lower) not in ['replaceme', 'replace_me', 'changeme']
         and (ao_llm_api_key | lower) not in ['replaceme', 'replace_me', 'changeme']
-        and not (ao_llm_api_key is match('^\\$encrypted\\$'))
+        and not (ao_llm_api_key | string).startswith('$encrypted$')
       }}
     ao_litemaas_on_controller: >-
       {{ (ao_litemaas_cred_lookup.json.results | default([]) | length) > 0 }}

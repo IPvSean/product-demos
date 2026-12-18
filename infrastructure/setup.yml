@@ -522,6 +522,7 @@ controller_templates:
       - OpenShift Credential
       - AAP Credential
       - LiteMaaS
+      - Bedrock AI
       - Gitea
 
   - name: Infrastructure | Automation Orchestrator | Uninstall
