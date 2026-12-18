@@ -80,9 +80,45 @@
         url: "http://127.0.0.1:{{ _litellm_port }}/health"
         status_code: [200, 401]
       register: litellm_health
-      retries: 20
-      delay: 3
-      until: litellm_health.status is defined
+      retries: 30
+      delay: 5
+      # status is -1 on connection refused; requiring a real HTTP code forces retries
+      until: litellm_health.status | default(-1) in [200, 401]
+      ignore_errors: true
+
+    - name: Show LiteLLM container diagnostics when health check fails
+      when: litellm_health is failed or litellm_health.status | default(-1) not in [200, 401]
+      block:
+        - name: Inspect LiteLLM container status
+          ansible.builtin.command:
+            argv:
+              - podman
+              - ps
+              - -a
+              - --filter
+              - "name={{ litellm_container_name }}"
+          register: litellm_ps
+          changed_when: false
+          failed_when: false
+
+        - name: Collect LiteLLM container logs
+          ansible.builtin.command:
+            argv:
+              - podman
+              - logs
+              - --tail
+              - "80"
+              - "{{ litellm_container_name }}"
+          register: litellm_logs
+          changed_when: false
+          failed_when: false
+
+        - name: Fail with LiteLLM startup details
+          ansible.builtin.fail:
+            msg:
+              - "LiteLLM did not become healthy on 127.0.0.1:{{ _litellm_port }}."
+              - "podman ps: {{ litellm_ps.stdout | default('') }}"
+              - "podman logs: {{ litellm_logs.stdout | default('') }}{{ litellm_logs.stderr | default('') }}"
 
     - name: Resolve LiteLLM endpoint host for AO
       ansible.builtin.set_fact:
