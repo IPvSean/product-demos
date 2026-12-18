@@ -198,13 +198,54 @@ def build_overlay(source, fragment, digest):
     )
 
 
+def resolve_pin(image_digest, *, source=None, overlay_text=None):
+    """Map an image digest (or identical agent source/overlay) to a validated pin.
+
+    Stable-channel image rebuilds often change only the digest. When the
+    upstream generic_agent.py bytes still match a reviewed pin, reuse that pin
+    (including which patch fragment / build strategy to apply).
+    """
+    if image_digest in PINS:
+        return image_digest, PINS[image_digest]
+    source_hash = sha(source) if source is not None else None
+    overlay_hash = sha(overlay_text) if overlay_text is not None else None
+    for pin_digest, pin in PINS.items():
+        pin_source, pin_overlay, _filename, _fragment = pin
+        if source_hash is not None and source_hash == pin_source:
+            return pin_digest, pin
+        if overlay_hash is not None and overlay_hash == pin_overlay:
+            return pin_digest, pin
+    detail = f"digest={image_digest!r}"
+    if source_hash is not None:
+        detail += f" source_sha256={source_hash}"
+    if overlay_hash is not None:
+        detail += f" overlay_sha256={overlay_hash}"
+    raise ValueError(
+        "Unexpected AO background-worker image; review the patch for this version "
+        f"({detail})"
+    )
+
+
 def install(doc, spec, container, cm, state):
-    digest = container["image"].partition("@")[2]
-    if digest not in PINS:
-        raise ValueError(
-            "Unexpected AO background-worker image; review the patch for this version"
+    image_digest = container["image"].partition("@")[2]
+    source = None
+    if image_digest not in PINS and state != "installed":
+        source = kubectl(
+            "exec",
+            "deployment/" + ARGS.deployment,
+            "-c",
+            ARGS.container,
+            "--",
+            "cat",
+            TARGET,
         )
-    source_hash, expected, filename, fragment_hash = PINS[digest]
+    overlay_text = cm["data"]["generic_agent.py"] if cm else None
+    pin_digest, pin = resolve_pin(
+        image_digest,
+        source=source,
+        overlay_text=overlay_text if state == "installed" else None,
+    )
+    source_hash, expected, filename, fragment_hash = pin
     if cm and sha(cm["data"]["generic_agent.py"]) != expected:
         raise ValueError(
             "Overlay belongs to another image; remove it before reinstalling"
@@ -217,20 +258,24 @@ def install(doc, spec, container, cm, state):
     if state == "installed":
         ready = None if ARGS.check else rollout_and_verify(doc, expected)
         return {"changed": False, "state": state, "verified_replicas": ready}
-    source = kubectl(
-        "exec",
-        "deployment/" + ARGS.deployment,
-        "-c",
-        ARGS.container,
-        "--",
-        "cat",
-        TARGET,
-    )
+    if source is None:
+        source = kubectl(
+            "exec",
+            "deployment/" + ARGS.deployment,
+            "-c",
+            ARGS.container,
+            "--",
+            "cat",
+            TARGET,
+        )
     if sha(source) != source_hash:
         raise ValueError(
-            "Unexpected upstream agent source SHA-256; review the patch for this version"
+            "Unexpected upstream agent source SHA-256; review the patch for this version "
+            f"(digest={image_digest!r} source_sha256={sha(source)})"
         )
-    overlay = build_overlay(source, fragment, digest)
+    # pin_digest selects build strategy (validating vs original), not the
+    # cluster image digest — rebuilds may share source with a reviewed pin.
+    overlay = build_overlay(source, fragment, pin_digest)
     ast.parse(overlay)
     if sha(overlay) != expected:
         raise ValueError("Generated overlay differs from the validated version")

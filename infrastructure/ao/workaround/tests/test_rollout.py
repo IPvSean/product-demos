@@ -167,15 +167,21 @@ class RolloutTest(unittest.TestCase):
 
     def test_image_and_source_guards(self):
         data = json.loads(self.state.read_text())
+        # Digest-only rebuild with identical agent source reuses the reviewed pin.
         data["deployment"]["spec"]["template"]["spec"]["containers"][0][
             "image"
-        ] = "unknown:latest"
+        ] = "registry.example/backend@sha256:digest-only-rebuild"
         self.state.write_text(json.dumps(data))
-        self.assertIn(
-            "Unexpected AO background-worker image", self.run_play(succeeds=False)
-        )
-        self.assertIsNone(json.loads(self.state.read_text())["configmap"])
+        self.assertIn("changed=1", self.run_play())
+        self.assertIsNotNone(json.loads(self.state.read_text())["configmap"])
+        # Unknown source must still fail closed, even on a pinned digest.
+        data = json.loads(self.state.read_text())
+        data["configmap"] = None
         data["deployment"]["spec"]["template"]["spec"]["containers"][0]["image"] = IMAGE
+        data["deployment"]["spec"]["template"]["spec"]["volumes"] = [{"name": "existing"}]
+        data["deployment"]["spec"]["template"]["spec"]["containers"][0][
+            "volumeMounts"
+        ] = [{"name": "existing", "mountPath": "/existing"}]
         data["original"] = ORIGINAL + "# unexpected source\n"
         self.state.write_text(json.dumps(data))
         self.assertIn(
