@@ -157,7 +157,7 @@
     - ao_bedrock_on_controller | bool
     - not (ao_bedrock_present | bool)
     - not (ao_bedrock_placeholder | default(false) | bool)
-    - (ao_bedrock_controller_credential_id | default('') | length) > 0
+    - (ao_bedrock_controller_credential_id | default('', true) | string | length) > 0
   block:
     - name: Look up AO Install job template for Bedrock AI attach
       ansible.builtin.uri:

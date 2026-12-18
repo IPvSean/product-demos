@@ -160,7 +160,7 @@
     - ao_litemaas_on_controller | bool
     - not (ao_litemaas_present | bool)
     - not (ao_litemaas_placeholder | default(false) | bool)
-    - (ao_litemaas_controller_credential_id | default('') | length) > 0
+    - (ao_litemaas_controller_credential_id | default('', true) | string | length) > 0
   block:
     - name: Look up AO Install job template
       ansible.builtin.uri:
