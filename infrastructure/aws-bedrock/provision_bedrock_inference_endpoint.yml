@@ -34,7 +34,9 @@
     - name: Write LiteLLM Bedrock config
       ansible.builtin.copy:
         dest: "{{ litellm_config_path }}"
-        mode: "0600"
+        # World-readable: the LiteLLM image runs as a non-root user and cannot
+        # open a root-owned 0600 bind mount (PermissionError on /app/config.yaml).
+        mode: "0644"
         content: |
           model_list:
             - model_name: {{ _litellm_model_name }}
