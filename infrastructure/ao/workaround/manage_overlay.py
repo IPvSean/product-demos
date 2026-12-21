@@ -26,6 +26,12 @@ VALIDATING_IMAGE = (
 VALIDATING_SOURCE = "e5f5f51fbf804d1d4029be8c4020e98ddbadab261add29ef7c185d89d827cd26"
 VALIDATING_OVERLAY = "615cecb73aadf25f5303560e128ccf655d2a788b60ecf4e201486c719d4542b1"
 FALLBACK_SHA256 = "5b3bc2dbe5b90e9ee4c88a23bbd9b23ea5367070d4757cc5a98ee87c8a73a764"
+# Stable-channel rebuild after foundations sync (syntara d2b462e / Dec 2026).
+FOUNDATIONS_IMAGE = (
+    "sha256:eaf05529bee12a252e418065ddb4bdf2a3da8128b05f3daba2228176e7bc5b5a"
+)
+FOUNDATIONS_SOURCE = "32794b912b194a0d7624071e59f46ed4199fed0e0c4f3201756d81655d1247ab"
+FOUNDATIONS_OVERLAY = "ee422fcd7b8172b24b1b9d246fede034730a76317db17bac4fed76dcbc685840"
 PINS = {
     IMAGE_DIGEST: (
         SOURCE_SHA256,
@@ -36,6 +42,12 @@ PINS = {
     VALIDATING_IMAGE: (
         VALIDATING_SOURCE,
         VALIDATING_OVERLAY,
+        "prompt_fallback.py.txt",
+        FALLBACK_SHA256,
+    ),
+    FOUNDATIONS_IMAGE: (
+        FOUNDATIONS_SOURCE,
+        FOUNDATIONS_OVERLAY,
         "prompt_fallback.py.txt",
         FALLBACK_SHA256,
     ),
@@ -163,8 +175,11 @@ def rollout_and_verify(doc, expected):
     return len(ready)
 
 
-def build_overlay(source, fragment, digest):
-    if digest == VALIDATING_IMAGE:
+def build_overlay(source, fragment, pin_key):
+    # Prompt-fallback pins share the same fragment; select by filename, not only
+    # the first validating image digest.
+    filename = PINS.get(pin_key, (None, None, "", None))[2]
+    if pin_key == VALIDATING_IMAGE or filename == "prompt_fallback.py.txt":
         anchor = "            if candidate is None and (parsed_output is not None or forced_tool_call):"
         metadata = 'result_dict["structured_output_metadata"] = {"fallback_strategy_used": strategy}'
         if source.count(anchor) != 1 or metadata not in source:
