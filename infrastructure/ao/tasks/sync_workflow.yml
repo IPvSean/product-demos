@@ -407,10 +407,9 @@
       project_id: "{{ ao_demo_project_id }}"
 
 # Dual-entry workflows concatenate ${trigger_manual.x}${trigger_webhook.x}.
-# AO now requires every referenced node id to be upstream, so the unused
-# trigger fails verification. Replace the pair with one ${trigger.x} (the
-# firing trigger). Do not rewrite each prefix independently; that leaves
-# ${trigger.x}${trigger.x} and AAP limits become hosthost.
+# AO requires each referenced node to be upstream, so the idle trigger fails
+# verification. Use replace() (not regex_replace): EE regex backrefs did not
+# rewrite these on Install, so seed restored the concat form.
 - name: Point dual-trigger expressions at the firing trigger
   ansible.builtin.set_fact:
     __ao_payload: >-
@@ -420,19 +419,20 @@
             'workflow_definition': (
               __ao_payload.workflow_definition
               | to_json
-              | regex_replace(
-                  '\\$\\{trigger_manual\\.([^}]+)\\}\\$\\{trigger_webhook\\.\\1\\}',
-                  '${trigger.\\1}'
-                )
-              | regex_replace(
-                  '\\$\\{trigger_webhook\\.([^}]+)\\}\\$\\{trigger_manual\\.\\1\\}',
-                  '${trigger.\\1}'
-                )
-              | regex_replace(
-                  '\\$\\{trigger\\.([^}]+)\\}\\$\\{trigger\\.\\1\\}',
-                  '${trigger.\\1}'
-                )
-              | regex_replace('\\$\\{trigger_(manual|webhook)\\.', '${trigger.')
+              | replace('${trigger_manual.host}${trigger_webhook.host}', '${trigger.host}')
+              | replace('${trigger_manual.summary}${trigger_webhook.summary}', '${trigger.summary}')
+              | replace('${trigger_manual.issue_id}${trigger_webhook.issue_id}', '${trigger.issue_id}')
+              | replace('${trigger_manual.severity}${trigger_webhook.severity}', '${trigger.severity}')
+              | replace('${trigger_manual.source}${trigger_webhook.source}', '${trigger.source}')
+              | replace('${trigger_manual.service}${trigger_webhook.service}', '${trigger.service}')
+              | replace('${trigger_manual.', '${trigger.')
+              | replace('${trigger_webhook.', '${trigger.')
+              | replace('${trigger.host}${trigger.host}', '${trigger.host}')
+              | replace('${trigger.summary}${trigger.summary}', '${trigger.summary}')
+              | replace('${trigger.issue_id}${trigger.issue_id}', '${trigger.issue_id}')
+              | replace('${trigger.severity}${trigger.severity}', '${trigger.severity}')
+              | replace('${trigger.source}${trigger.source}', '${trigger.source}')
+              | replace('${trigger.service}${trigger.service}', '${trigger.service}')
               | from_json
             )
           })
