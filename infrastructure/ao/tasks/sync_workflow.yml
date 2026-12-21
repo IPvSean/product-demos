@@ -408,7 +408,9 @@
 
 # Dual-entry workflows concatenate ${trigger_manual.x}${trigger_webhook.x}.
 # AO now requires every referenced node id to be upstream, so the unused
-# trigger fails verification. ${trigger.x} is the trigger that actually fired.
+# trigger fails verification. Replace the pair with one ${trigger.x} (the
+# firing trigger). Do not rewrite each prefix independently; that leaves
+# ${trigger.x}${trigger.x} and AAP limits become hosthost.
 - name: Point dual-trigger expressions at the firing trigger
   ansible.builtin.set_fact:
     __ao_payload: >-
@@ -418,6 +420,18 @@
             'workflow_definition': (
               __ao_payload.workflow_definition
               | to_json
+              | regex_replace(
+                  '\\$\\{trigger_manual\\.([^}]+)\\}\\$\\{trigger_webhook\\.\\1\\}',
+                  '${trigger.\\1}'
+                )
+              | regex_replace(
+                  '\\$\\{trigger_webhook\\.([^}]+)\\}\\$\\{trigger_manual\\.\\1\\}',
+                  '${trigger.\\1}'
+                )
+              | regex_replace(
+                  '\\$\\{trigger\\.([^}]+)\\}\\$\\{trigger\\.\\1\\}',
+                  '${trigger.\\1}'
+                )
               | regex_replace('\\$\\{trigger_(manual|webhook)\\.', '${trigger.')
               | from_json
             )
