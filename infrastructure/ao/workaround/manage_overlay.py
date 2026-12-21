@@ -112,10 +112,8 @@ def get_state(doc, spec, container, cm):
         raise ValueError(
             "Overlay volume and mount are inconsistent; inspect deployment"
         )
-    if cm and sha(cm.get("data", {}).get("generic_agent.py", "")) not in (
-        OVERLAY_SHA256,
-        VALIDATING_OVERLAY,
-    ):
+    known_overlays = {pin[1] for pin in PINS.values()}
+    if cm and sha(cm.get("data", {}).get("generic_agent.py", "")) not in known_overlays:
         raise ValueError("Existing overlay ConfigMap has unexpected content")
     if mounts and not cm:
         raise ValueError("Overlay is mounted but its ConfigMap is missing")
