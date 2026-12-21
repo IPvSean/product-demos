@@ -258,6 +258,9 @@ ao_demos:
         credentials:
           - machine
         limit: aws-rhel10
+        extra_vars:
+          # Breaks upstream self-ref: nginx_conf_path: "{{ nginx_conf_path | default(...) }}"
+          nginx_conf_path: /etc/nginx/nginx.conf
       - name: Bedrock Demo - Open OpenFlake Incident
         playbook: aws-bedrock-automated-troubleshooting/playbooks/openflake_open_incident.yml
         credentials:
@@ -273,6 +276,9 @@ ao_demos:
         credentials:
           - machine
         limit: aws-rhel10
+        extra_vars:
+          nginx_conf_path: /etc/nginx/nginx.conf
+          nginx_html_path: /usr/share/nginx/html/index.html
       - name: Bedrock Demo - Validate Service Healthy
         playbook: aws-bedrock-automated-troubleshooting/playbooks/validate_service_healthy.yml
         credentials:
@@ -283,6 +289,9 @@ ao_demos:
         credentials:
           - machine
         limit: aws-rhel10
+        extra_vars:
+          nginx_conf_path: /etc/nginx/nginx.conf
+          nginx_backup_path: /etc/nginx/nginx.conf.bedrock-demo.bak
         ask_variables_on_launch: false
         survey:
           name: Inject nginx fault
