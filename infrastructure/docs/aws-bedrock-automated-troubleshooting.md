@@ -25,10 +25,11 @@ Do **not** bind LiteMaaS on this workflow's agent steps. Use **APD Bedrock** fro
 ## Presenter order
 
 1. Run **Setup Bedrock** (region matching the stack). It preflights **aws-rhel10** in inventory (same pattern as Config Drift). Confirm job output prints an **https://** `base_url` / `api_key` / `model`, and Controller **Bedrock AI** is filled (AO rejects `http://` LLM endpoints).
-2. Run **Infrastructure ǀ Automation Orchestrator ǀ Install** (or re-run). Seed summary should show **AO Bedrock LLM** and webhook client fields.
-3. Run **Setup Bedrock SQS Monitoring**. Paste webhook URL / client id / secret from the seed summary into the survey.
-4. Launch **Bedrock Demo - Inject Nginx Fault** (limit **aws-rhel10**).
-5. Start the show either:
+2. Run **Infrastructure ǀ Enable AAP MCP server on operator deployment** (defaults `aap` / `aap`). Job output prints the MCP URL.
+3. Run **Infrastructure ǀ Automation Orchestrator ǀ Install** (or re-run). Seed summary should show **AO Bedrock LLM**, **AO AAP MCP**, and webhook client fields.
+4. Run **Setup Bedrock SQS Monitoring**. Paste webhook URL / client id / secret from the seed summary into the survey.
+5. Launch **Bedrock Demo - Inject Nginx Fault** (limit **aws-rhel10**).
+6. Start the show either:
    - AO manual trigger **Manual Troubleshooting Start** (host default **aws-rhel10**), or
    - **Bedrock Demo - Publish Troubleshooting Event** (`target_host=aws-rhel10`) so EDA posts the webhook
 

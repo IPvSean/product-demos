@@ -10,6 +10,11 @@ ao_organization: Ansible Product Demos (APD)
 ao_inventory_name: Ansible Product Demos Inventory
 ao_aap_credential_name: APD AAP Token
 ao_aap_integration_name: APD AAP
+# MCP Server integration (agent tools). Distinct from APD AAP (JT launches).
+# HTTP Bearer Token wrapping the same AAP oauth token. Seeded when route
+# aap-mcp exists (Enable AAP MCP server on operator deployment).
+ao_aap_mcp_credential_name: APD AAP MCP Token
+ao_aap_mcp_integration_name: APD AAP MCP
 ao_machine_credential_name: APD Machine Credential
 ao_aws_credential_name: AWS
 ao_mattermost_credential_name: Mattermost

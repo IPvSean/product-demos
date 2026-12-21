@@ -81,6 +81,9 @@
     - name: Wire AO AAP credential and integration
       ansible.builtin.include_tasks: tasks/wire_aap_integration.yml
 
+    - name: Wire AAP MCP server into AO for agentic tools
+      ansible.builtin.include_tasks: tasks/wire_aap_mcp_integration.yml
+
     - name: Wire Controller LiteMaaS into AO as LLM Provider
       ansible.builtin.include_tasks: tasks/wire_litemaas_integration.yml
 
@@ -354,6 +357,19 @@
                   else []
                 )
               )
+            )
+            + (
+              [
+                'AO AAP MCP: ' ~ ao_aap_mcp_integration_name
+                ~ ' (' ~ (ao_aap_mcp_base_url | default('')) ~ ')',
+              ]
+              if (
+                (ao_aap_mcp_present | default(false) | bool)
+                and (ao_aap_mcp_integration_id | default('') | length) > 0
+              )
+              else [
+                'AO AAP MCP: not wired — run Infrastructure | Enable AAP MCP server on operator deployment, then Install',
+              ]
             )
           }}
 

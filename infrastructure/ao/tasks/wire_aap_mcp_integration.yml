@@ -1,0 +1,280 @@
+---
+# MCP Server integration for agentic tools (not the AAP JT integration).
+# Requires Infrastructure | Enable AAP MCP server (route aap-mcp in ns aap).
+- name: Look up AAP MCP route
+  kubernetes.core.k8s_info:
+    api_version: route.openshift.io/v1
+    kind: Route
+    name: "{{ ao_aap_mcp_route_name | default('aap-mcp') }}"
+    namespace: "{{ ao_aap_mcp_namespace | default('aap') }}"
+  register: ao_mcp_route
+  failed_when: false
+
+- name: Set AAP MCP present fact
+  ansible.builtin.set_fact:
+    ao_aap_mcp_present: "{{ (ao_mcp_route.resources | default([]) | length) > 0 }}"
+    ao_aap_mcp_host: >-
+      {{
+        (
+          ao_mcp_route.resources | default([])
+          | map(attribute='spec.host') | list | first | default('')
+        )
+      }}
+
+- name: Skip AAP MCP wiring when the route is missing
+  when: not (ao_aap_mcp_present | bool)
+  ansible.builtin.debug:
+    msg: >-
+      AAP MCP route {{ ao_aap_mcp_route_name | default('aap-mcp') }} was not
+      found in namespace {{ ao_aap_mcp_namespace | default('aap') }}. Run
+      Infrastructure | Enable AAP MCP server on operator deployment, then
+      re-run Install. Bedrock Plan Remediation stays tool strategy NONE.
+
+- name: Wire AAP MCP server into AO
+  when: ao_aap_mcp_present | bool
+  block:
+    - name: Require AO project and AAP token for MCP
+      ansible.builtin.assert:
+        that:
+          - (ao_demo_project_id | default('') | length) > 0
+          - (ao_aap_oauth_token | default('') | length) > 0
+        fail_msg: AO project id and AAP oauth token are required before wiring MCP.
+
+    - name: List AO credential types for MCP
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/credential_types?limit=100"
+        method: GET
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+        validate_certs: false
+        return_content: true
+      register: ao_mcp_credential_types
+      no_log: true
+
+    - name: Resolve HTTP Bearer Token credential type id
+      ansible.builtin.set_fact:
+        ao_aap_mcp_credential_type_id: >-
+          {{
+            (
+              ao_mcp_credential_types.json.resources
+              | default(ao_mcp_credential_types.json.results | default([]))
+              | selectattr('name', 'equalto', 'HTTP Bearer Token')
+              | map(attribute='id')
+              | first
+              | default('')
+            )
+          }}
+
+    - name: Require HTTP Bearer Token credential type
+      ansible.builtin.assert:
+        that:
+          - ao_aap_mcp_credential_type_id | length > 0
+        fail_msg: AO credential type 'HTTP Bearer Token' was not found.
+
+    - name: Find existing AO AAP MCP bearer credential
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/credentials?limit=100"
+        method: GET
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+        validate_certs: false
+        return_content: true
+      register: ao_mcp_credentials
+      no_log: true
+
+    - name: Select existing AO AAP MCP bearer credential
+      ansible.builtin.set_fact:
+        ao_existing_aap_mcp_credential: >-
+          {{
+            (
+              ao_mcp_credentials.json.resources
+              | default(ao_mcp_credentials.json.results | default([]))
+              | selectattr('name', 'equalto', ao_aap_mcp_credential_name)
+              | list
+              | first
+              | default({})
+            )
+          }}
+
+    - name: Create AO AAP MCP bearer credential
+      when: ao_existing_aap_mcp_credential | length == 0
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/projects/{{ ao_demo_project_id }}/credentials"
+        method: POST
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+          Content-Type: application/json
+        body_format: json
+        body:
+          name: "{{ ao_aap_mcp_credential_name }}"
+          description: AAP token as HTTP Bearer for the MCP server (seeded by APD)
+          credential_type_id: "{{ ao_aap_mcp_credential_type_id }}"
+          inputs:
+            token: "{{ ao_aap_oauth_token }}"
+        validate_certs: false
+        status_code: [200, 201]
+      register: ao_aap_mcp_credential_create
+      no_log: true
+
+    - name: Update AO AAP MCP bearer credential
+      when: ao_existing_aap_mcp_credential | length > 0
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/projects/{{ ao_demo_project_id }}/credentials/{{ ao_existing_aap_mcp_credential.id }}"
+        method: PATCH
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+          Content-Type: application/json
+        body_format: json
+        body:
+          name: "{{ ao_aap_mcp_credential_name }}"
+          description: AAP token as HTTP Bearer for the MCP server (seeded by APD)
+          inputs:
+            token: "{{ ao_aap_oauth_token }}"
+        validate_certs: false
+        status_code: [200, 202]
+      register: ao_aap_mcp_credential_update
+      no_log: true
+
+    - name: Store AO AAP MCP bearer credential id
+      ansible.builtin.set_fact:
+        ao_aap_mcp_credential_id: >-
+          {{
+            ao_existing_aap_mcp_credential.id
+            | default(ao_aap_mcp_credential_create.json.id, true)
+          }}
+      no_log: true
+
+    - name: Find existing AO AAP MCP integration
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/integrations?limit=100"
+        method: GET
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+        validate_certs: false
+        return_content: true
+      register: ao_mcp_integrations
+      no_log: true
+
+    - name: Select existing AO AAP MCP integration
+      ansible.builtin.set_fact:
+        ao_existing_aap_mcp_integration: >-
+          {{
+            (
+              ao_mcp_integrations.json.resources
+              | default(ao_mcp_integrations.json.results | default([]))
+              | selectattr('name', 'equalto', ao_aap_mcp_integration_name)
+              | list
+              | first
+              | default({})
+            )
+          }}
+
+    - name: Build AO AAP MCP integration configuration
+      ansible.builtin.set_fact:
+        ao_aap_mcp_base_url: "https://{{ ao_aap_mcp_host }}/mcp"
+        ao_aap_mcp_integration_config:
+          integration_type: mcp_server
+          base_url: "https://{{ ao_aap_mcp_host }}/mcp"
+          allow_http: false
+          insecure_skip_tls_verify: true
+
+    - name: Create AO AAP MCP integration
+      when: ao_existing_aap_mcp_integration | length == 0
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/integrations"
+        method: POST
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+          Content-Type: application/json
+        body_format: json
+        body:
+          name: "{{ ao_aap_mcp_integration_name }}"
+          description: Auto-wired AAP MCP server by Ansible Product Demos
+          integration_type: mcp_server
+          configuration: "{{ ao_aap_mcp_integration_config }}"
+          management_credential_id: "{{ ao_aap_mcp_credential_id }}"
+          enabled: true
+          scope: global
+        validate_certs: false
+        status_code: [200, 201, 422]
+        return_content: true
+      register: ao_aap_mcp_integration_create
+      no_log: true
+
+    - name: Fail when AO AAP MCP integration create is rejected
+      when:
+        - ao_existing_aap_mcp_integration | length == 0
+        - (ao_aap_mcp_integration_create.status | default(0) | int) == 422
+      ansible.builtin.fail:
+        msg: >-
+          AO rejected APD AAP MCP integration create (HTTP 422).
+          base_url={{ ao_aap_mcp_base_url | default('') }}
+          detail={{ ao_aap_mcp_integration_create.json | default(ao_aap_mcp_integration_create.content | default('')) }}.
+          Confirm the MCP host is on APP_INTEGRATION_URL_ALLOWED_HOSTS
+          (re-run Install after Enable AAP MCP so network-access allow-lists
+          the aap-mcp route).
+
+    - name: Update AO AAP MCP integration
+      when: ao_existing_aap_mcp_integration | length > 0
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/integrations/{{ ao_existing_aap_mcp_integration.id }}"
+        method: PATCH
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+          Content-Type: application/json
+        body_format: json
+        body:
+          name: "{{ ao_aap_mcp_integration_name }}"
+          description: Auto-wired AAP MCP server by Ansible Product Demos
+          configuration: "{{ ao_aap_mcp_integration_config }}"
+          management_credential_id: "{{ ao_aap_mcp_credential_id }}"
+          enabled: true
+          scope: global
+        validate_certs: false
+        status_code: [200, 202]
+      register: ao_aap_mcp_integration_update
+      no_log: true
+
+    - name: Store AO AAP MCP integration id
+      ansible.builtin.set_fact:
+        ao_aap_mcp_integration_id: >-
+          {{
+            ao_existing_aap_mcp_integration.id
+            | default(ao_aap_mcp_integration_create.json.id, true)
+          }}
+      no_log: true
+
+    - name: Validate AO AAP MCP integration
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/integrations/{{ ao_aap_mcp_integration_id }}/validate"
+        method: POST
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+          Content-Type: application/json
+        body_format: json
+        body:
+          integration_type: mcp_server
+          configuration: "{{ ao_aap_mcp_integration_config }}"
+          credential_id: "{{ ao_aap_mcp_credential_id }}"
+        validate_certs: false
+        status_code: [200, 201, 202, 400, 422]
+      failed_when: false
+      no_log: true
+
+    - name: Refresh AO AAP MCP tools
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/integrations/{{ ao_aap_mcp_integration_id }}/refresh"
+        method: POST
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+        validate_certs: false
+        status_code: [200, 201, 202, 204, 422]
+      failed_when: false
+      no_log: true
+
+    - name: Show AO AAP MCP wiring result
+      ansible.builtin.debug:
+        msg: >-
+          AO AAP MCP '{{ ao_aap_mcp_integration_name }}' is ready
+          ({{ ao_aap_mcp_base_url }}, credential={{ ao_aap_mcp_credential_id }},
+          integration={{ ao_aap_mcp_integration_id }}).

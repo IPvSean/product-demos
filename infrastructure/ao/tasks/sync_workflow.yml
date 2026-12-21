@@ -341,14 +341,14 @@
                 'integration_connections': [
                   {
                     'integration_id': ao_aap_mcp_integration_id,
-                    'credential_id': ao_aap_credential_id,
+                    'credential_id': ao_aap_mcp_credential_id,
                   }
                 ]
               }
               if (
                 (__ao_wants_aap_mcp | bool)
                 and (ao_aap_mcp_integration_id | default('') | length) > 0
-                and (ao_aap_credential_id | default('') | length) > 0
+                and (ao_aap_mcp_credential_id | default('') | length) > 0
               )
               else {
                 'tool_selection_strategy': 'NONE'
