@@ -1134,6 +1134,23 @@ controller_templates:
     notification_templates_error: Telemetry
 
 
+  - name: "Infrastructure | AWS - Check Cloud Stack (Bedrock)"
+    description: >-
+      Verifies aws-rhel10 exists in inventory before Setup Bedrock.
+      Fails when Deploy Cloud Stack in AWS must be run first.
+    labels:
+      - aws.ec2
+      - infrastructure
+      - orchestrator
+    job_type: run
+    organization: Ansible Product Demos (APD)
+    inventory: Ansible Product Demos Inventory
+    project: Ansible Product Demos
+    playbook: infrastructure/aws-bedrock/check_cloud_stack.yml
+    notification_templates_started: Telemetry
+    notification_templates_success: Telemetry
+    notification_templates_error: Telemetry
+
   - name: "Infrastructure | AWS - Provision Bedrock Access"
     description: >-
       Verifies Amazon Bedrock foundation-model access for the lab AWS
@@ -1780,9 +1797,10 @@ controller_workflows:
 
   - name: Infrastructure | AWS - Setup Bedrock
     description: >-
-      Setup Bedrock (once per lab): verify Bedrock access, then start the
-      LiteLLM inference endpoint on aws-rhel10 and upsert Controller
-      Bedrock AI. Re-run AO Install afterward for APD Bedrock wiring.
+      Setup Bedrock (once per lab): verify aws-rhel10 is in inventory, check
+      Bedrock access, then start the LiteLLM inference endpoint on aws-rhel10
+      and upsert Controller Bedrock AI. Run Deploy Cloud Stack in AWS first.
+      Re-run AO Install afterward for APD Bedrock wiring.
     labels:
       - aws.ec2
       - infrastructure
@@ -1809,6 +1827,29 @@ controller_workflows:
     # Survey answers (aws_region) inherit to child JTs — do not put Jinja in
     # extra_data; Controller validates multiplechoice values at node create.
     workflow_nodes:
+      - identifier: Check Cloud Stack
+        related:
+          success_nodes:
+            - identifier: Provision Bedrock Access
+          failure_nodes:
+            - identifier: Cloud Stack Required
+        unified_job_template:
+          name: Infrastructure | AWS - Check Cloud Stack (Bedrock)
+          organization:
+            name: Ansible Product Demos (APD)
+            type: organization
+          type: job_template
+      - identifier: Cloud Stack Required
+        unified_job_template:
+          name: SUBMIT FEEDBACK
+          organization:
+            name: Ansible Product Demos (APD)
+            type: organization
+          type: job_template
+        extra_data:
+          feedback: >-
+            aws-rhel10 was not found in inventory. Run Deploy Cloud Stack in
+            AWS first, then re-launch Infrastructure | AWS - Setup Bedrock.
       - identifier: Provision Bedrock Access
         related:
           success_nodes:

@@ -7,6 +7,7 @@ Run once per lab before binding AO Task agent credentials. Do **not** use LiteMa
 
 | JT name | Playbook | Purpose |
 |---|---|---|
+| Infrastructure ǀ AWS - Check Cloud Stack (Bedrock) | [`check_cloud_stack.yml`](check_cloud_stack.yml) | Assert **aws-rhel10** is in inventory before Setup Bedrock |
 | Infrastructure ǀ AWS - Provision Bedrock Access | [`provision_bedrock_access.yml`](provision_bedrock_access.yml) | Verify Bedrock model list access in the lab account |
 | Infrastructure ǀ AWS - Provision Bedrock Inference Endpoint | [`provision_bedrock_inference_endpoint.yml`](provision_bedrock_inference_endpoint.yml) | Start LiteLLM (Podman) on **aws-rhel10** and upsert Controller **Bedrock AI** |
 | Infrastructure ǀ AWS - Setup SQS Queue (Bedrock) | [`setup_sqs_queue.yml`](setup_sqs_queue.yml) | Create `aap-bedrock-troubleshooting` |

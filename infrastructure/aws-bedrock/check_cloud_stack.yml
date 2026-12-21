@@ -1,0 +1,35 @@
+---
+# Preflight for Setup Bedrock: LiteLLM runs on aws-rhel10 from Deploy Cloud Stack.
+- name: Verify aws-rhel10 exists for Bedrock inference endpoint
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    bedrock_required_hosts:
+      - aws-rhel10
+
+  tasks:
+    - name: List missing Bedrock cloud stack hosts
+      ansible.builtin.set_fact:
+        bedrock_missing_hosts: >-
+          {{
+            bedrock_required_hosts
+            | reject('in', groups['all'])
+            | list
+          }}
+
+    - name: Assert aws-rhel10 is in inventory
+      ansible.builtin.assert:
+        that: bedrock_missing_hosts | length == 0
+        fail_msg: >-
+          Cloud stack host not found in inventory:
+          {{ bedrock_missing_hosts | join(', ') }}.
+          Run Deploy Cloud Stack in AWS first, then re-launch
+          Infrastructure | AWS - Setup Bedrock.
+
+    - name: Show Bedrock cloud stack readiness
+      ansible.builtin.debug:
+        msg:
+          - "Cloud stack host found in inventory: {{ bedrock_required_hosts | join(', ') }}"
+          - Continuing with Bedrock access check and LiteLLM on aws-rhel10.
