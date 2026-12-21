@@ -3,8 +3,8 @@
 # use an OpenAI-compatible base_url / api_key / model credential.
 # Default APD target is aws-rhel10 from Deploy Cloud Stack.
 #
-# Do not set a JT-level limit of aws-rhel10 alone: that skips this localhost
-# preflight and Ansible then exits 0 with "skipping: no hosts matched".
+# JT limit must include localhost (see setup.yml: localhost:aws-rhel10).
+# A limit of aws-rhel10 alone skips this play and exits 0 with no hosts matched.
 
 - name: Require aws-rhel10 for Bedrock inference endpoint
   hosts: localhost

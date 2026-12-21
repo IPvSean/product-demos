@@ -1211,9 +1211,10 @@ controller_templates:
     project: Ansible Product Demos
     playbook: infrastructure/aws-bedrock/provision_bedrock_inference_endpoint.yml
     inventory: Ansible Product Demos Inventory
-    # No JT limit: playbook targets aws-rhel10 and fails closed on localhost if
-    # the host is missing (a limit of aws-rhel10 alone skips that preflight).
-    ask_limit_on_launch: true
+    # Include localhost so the missing-host assert always runs. A limit of
+    # aws-rhel10 alone skips that play and Ansible exits 0 with no hosts.
+    limit: localhost:aws-rhel10
+    ask_limit_on_launch: false
     notification_templates_started: Telemetry
     notification_templates_success: Telemetry
     notification_templates_error: Telemetry
