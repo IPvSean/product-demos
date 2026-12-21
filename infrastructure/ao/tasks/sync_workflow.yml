@@ -226,7 +226,14 @@
           else []
         )
         + (
-          ['llm_model_id', 'credential_id', 'model']
+          [
+            'llm_model_id',
+            'credential_id',
+            'model',
+            'tool_selections',
+            'integration_connections',
+            'tool_selection_strategy',
+          ]
           if __ao_node_item.type == 'agentic'
           else []
         )
@@ -328,13 +335,25 @@
             else {}
           )
         | combine(
-            {
-              'tool_selections': [],
-              'integration_connections': [],
-              'tool_selection_strategy': (
-                'SELECTED' if (__ao_wants_aap_mcp | bool) else 'NONE'
+            (
+              {
+                'tool_selection_strategy': 'ALL',
+                'integration_connections': [
+                  {
+                    'integration_id': ao_aap_integration_id,
+                    'credential_id': ao_aap_credential_id,
+                  }
+                ]
+              }
+              if (
+                (__ao_wants_aap_mcp | bool)
+                and (ao_aap_integration_id | default('') | length) > 0
+                and (ao_aap_credential_id | default('') | length) > 0
               )
-            }
+              else {
+                'tool_selection_strategy': 'NONE'
+              }
+            )
             if __ao_node_item.type == 'agentic'
             else {}
           )

@@ -97,7 +97,7 @@ What **Install** does when it seeds curated demos:
 - Reads [`demos.yml`](../ao/demos.yml) and seeds entries with `enabled: true` from [aap-orchestrator-demos](https://github.com/ansible-tmm/aap-orchestrator-demos) (**disk-utilization**, **multi-os-cloud-patching**, **cicd-pipeline**, **zero-day-response**, **zero-day-response-fix**, **aws-bedrock-automated-troubleshooting**) plus local workflows such as **Task Step Example**.
 - Creates the **AAP Orchestrator Demos** project and any demo-owned job templates (disk-utilization / CI/CD / Bedrock Demo / zero-day-response `p2s-*` templates). Multi-OS reuses existing **Cloud | AWS |*** templates from cloud setup — seed only imports the workflow.
 - Wires AO-native **AAP**, **LiteMaaS**, and (when Controller **Bedrock AI** is filled) **APD Bedrock** LLM Provider integrations; allow-lists the LiteMaaS and Bedrock LiteLLM hostnames for AO workers.
-- Rewrites each workflow’s AAP org/credential placeholders → APD, fills LiteMaaS on most agentic nodes, and fills **APD Bedrock** + AAP MCP (`SELECTED`) on Bedrock Plan Remediation when Setup Bedrock has run.
+- Rewrites each workflow’s AAP org/credential placeholders → APD, fills LiteMaaS on most agentic nodes, and fills **APD Bedrock** + AAP MCP (`ALL`, no empty `tool_selections`) on Bedrock Plan Remediation when Setup Bedrock has run.
 - When present, attaches the **Mattermost** credential and **Product Demos EE** to **Notify Chatroom**.
 - When present, attaches **OpenFlake** and **Gitea** credentials to the CI/CD Pipeline job templates; soft-warns when they are still stubs.
 
