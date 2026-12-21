@@ -422,6 +422,8 @@
           integration_type: llm_provider
           base_url: "{{ ao_bedrock_base_url }}"
           provider_hint: openai
+          # Workshop LiteLLM uses a self-signed cert on aws-rhel10.
+          insecure_skip_tls_verify: true
       no_log: true
 
     - name: Create AO Bedrock integration
@@ -457,8 +459,9 @@
           base_url={{ ao_bedrock_base_url | default('') }}
           endpoint_host={{ ao_bedrock_endpoint_host | default('') }}
           detail={{ ao_bedrock_integration_create.json | default(ao_bedrock_integration_create.content | default('')) }}.
-          Confirm the Bedrock LiteLLM host is on APP_INTEGRATION_URL_ALLOWED_HOSTS
-          (Install network-access allow-lists BEDROCK_AI_* when the credential is attached).
+          AO requires https:// for llm_provider endpoints. Re-run Setup Bedrock /
+          Provision Bedrock Inference Endpoint so LiteLLM serves TLS, then Install
+          again. Also confirm the host is on APP_INTEGRATION_URL_ALLOWED_HOSTS.
 
     - name: Update AO Bedrock integration
       when: ao_existing_bedrock_integration | length > 0

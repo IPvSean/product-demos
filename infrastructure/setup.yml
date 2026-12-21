@@ -99,7 +99,7 @@ controller_credential_types:
         - type: string
           id: api_base_url
           label: API Base URL
-          help_text: OpenAI-compatible base URL including /v1 (example http://1.2.3.4:4000/v1).
+          help_text: OpenAI-compatible HTTPS base URL including /v1 (example https://1.2.3.4:4000/v1).
         - type: string
           id: virtual_key
           label: API Key

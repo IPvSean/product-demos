@@ -24,7 +24,7 @@ Do **not** bind LiteMaaS on this workflow's agent steps. Use **APD Bedrock** fro
 
 ## Presenter order
 
-1. Run **Setup Bedrock** (region matching the stack). It preflights **aws-rhel10** in inventory (same pattern as Config Drift). Confirm job output prints `base_url` / `api_key` / `model`, and Controller **Bedrock AI** is filled.
+1. Run **Setup Bedrock** (region matching the stack). It preflights **aws-rhel10** in inventory (same pattern as Config Drift). Confirm job output prints an **https://** `base_url` / `api_key` / `model`, and Controller **Bedrock AI** is filled (AO rejects `http://` LLM endpoints).
 2. Run **Infrastructure ǀ Automation Orchestrator ǀ Install** (or re-run). Seed summary should show **AO Bedrock LLM** and webhook client fields.
 3. Run **Setup Bedrock SQS Monitoring**. Paste webhook URL / client id / secret from the seed summary into the survey.
 4. Launch **Bedrock Demo - Inject Nginx Fault** (limit **aws-rhel10**).

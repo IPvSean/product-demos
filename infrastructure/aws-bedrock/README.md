@@ -22,7 +22,7 @@ Prefer the setup workflows in [`../setup.yml`](../setup.yml):
 
 After the inference endpoint job finishes, Controller credential **Bedrock AI** holds:
 
-- **api_base_url** — `http://<aws-rhel10 public IP>:4000/v1`
+- **api_base_url** — `https://<aws-rhel10 public IP>:4000/v1` (self-signed TLS; AO skips verify)
 - **virtual_key** — LiteLLM master key (default `sk-bedrock-demo-key`)
 - **model** — default `bedrock-claude`
 

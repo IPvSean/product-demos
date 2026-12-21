@@ -36,19 +36,37 @@
     _litellm_port: "{{ litellm_port | default(4000) }}"
     _litellm_api_key: "{{ litellm_api_key | default('sk-bedrock-demo-key') }}"
     litellm_config_path: /opt/bedrock-litellm/config.yaml
+    litellm_tls_dir: /opt/bedrock-litellm/tls
+    litellm_tls_cert: /opt/bedrock-litellm/tls/cert.pem
+    litellm_tls_key: /opt/bedrock-litellm/tls/key.pem
     litellm_container_name: bedrock-litellm
 
   tasks:
-    - name: Install Podman
+    - name: Install Podman and openssl
       ansible.builtin.dnf:
-        name: podman
+        name:
+          - podman
+          - openssl
         state: present
 
-    - name: Create LiteLLM config directory
+    - name: Create LiteLLM config and TLS directories
       ansible.builtin.file:
-        path: /opt/bedrock-litellm
+        path: "{{ item }}"
         state: directory
         mode: "0755"
+      loop:
+        - /opt/bedrock-litellm
+        - "{{ litellm_tls_dir }}"
+
+    - name: Resolve LiteLLM endpoint host for AO
+      ansible.builtin.set_fact:
+        bedrock_ai_endpoint_host: >-
+          {{
+            public_ip_address
+            | default(ansible_host, true)
+            | default(inventory_hostname, true)
+          }}
+      no_log: true
 
     - name: Write LiteLLM Bedrock config
       ansible.builtin.copy:
@@ -66,6 +84,35 @@
           general_settings:
             master_key: {{ _litellm_api_key }}
 
+    # AO llm_provider integrations require https://. Workshop self-signed cert
+    # is enough; AO Install sets insecure_skip_tls_verify on APD Bedrock.
+    - name: Generate self-signed TLS cert for LiteLLM
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - req
+          - -x509
+          - -nodes
+          - -newkey
+          - rsa:2048
+          - -keyout
+          - "{{ litellm_tls_key }}"
+          - -out
+          - "{{ litellm_tls_cert }}"
+          - -days
+          - "825"
+          - -subj
+          - "/CN={{ bedrock_ai_endpoint_host }}"
+      changed_when: true
+
+    - name: Make LiteLLM TLS material readable in the container
+      ansible.builtin.file:
+        path: "{{ item }}"
+        mode: "0644"
+      loop:
+        - "{{ litellm_tls_cert }}"
+        - "{{ litellm_tls_key }}"
+
     - name: Stop existing LiteLLM container when present
       ansible.builtin.command:
         cmd: podman rm -f {{ litellm_container_name }}
@@ -81,6 +128,8 @@
           --restart=always
           -p {{ _litellm_port }}:4000
           -v {{ litellm_config_path }}:/app/config.yaml:Z
+          -v {{ litellm_tls_cert }}:/app/cert.pem:Z
+          -v {{ litellm_tls_key }}:/app/key.pem:Z
           -e AWS_ACCESS_KEY_ID
           -e AWS_SECRET_ACCESS_KEY
           -e AWS_SESSION_TOKEN
@@ -88,6 +137,8 @@
           -e AWS_REGION={{ _bedrock_aws_region }}
           ghcr.io/berriai/litellm:main-latest
           --config /app/config.yaml --port 4000
+          --ssl_certfile_path /app/cert.pem
+          --ssl_keyfile_path /app/key.pem
       environment:
         AWS_ACCESS_KEY_ID: "{{ lookup('env', 'AWS_ACCESS_KEY_ID') | default('', true) }}"
         AWS_SECRET_ACCESS_KEY: "{{ lookup('env', 'AWS_SECRET_ACCESS_KEY') | default('', true) }}"
@@ -96,9 +147,10 @@
       register: litellm_run
       changed_when: litellm_run.rc == 0
 
-    - name: Wait for LiteLLM health
+    - name: Wait for LiteLLM health over HTTPS
       ansible.builtin.uri:
-        url: "http://127.0.0.1:{{ _litellm_port }}/health"
+        url: "https://127.0.0.1:{{ _litellm_port }}/health"
+        validate_certs: false
         status_code: [200, 401]
       register: litellm_health
       retries: 30
@@ -137,24 +189,13 @@
         - name: Fail with LiteLLM startup details
           ansible.builtin.fail:
             msg:
-              - "LiteLLM did not become healthy on 127.0.0.1:{{ _litellm_port }}."
+              - "LiteLLM did not become healthy on https://127.0.0.1:{{ _litellm_port }}."
               - "podman ps: {{ litellm_ps.stdout | default('') }}"
               - "podman logs: {{ litellm_logs.stdout | default('') }}{{ litellm_logs.stderr | default('') }}"
 
-    - name: Resolve LiteLLM endpoint host for AO
+    - name: Set Bedrock AI Controller credential facts
       ansible.builtin.set_fact:
-        bedrock_ai_endpoint_host: >-
-          {{
-            public_ip_address
-            | default(ansible_host, true)
-            | default(inventory_hostname, true)
-          }}
-        bedrock_ai_base_url: >-
-          http://{{
-            public_ip_address
-            | default(ansible_host, true)
-            | default(inventory_hostname, true)
-          }}:{{ _litellm_port }}/v1
+        bedrock_ai_base_url: "https://{{ bedrock_ai_endpoint_host }}:{{ _litellm_port }}/v1"
         bedrock_ai_api_key: "{{ _litellm_api_key }}"
         bedrock_ai_model: "{{ _litellm_model_name }}"
       no_log: true
@@ -162,7 +203,7 @@
     - name: Print AO credential binding values
       ansible.builtin.debug:
         msg:
-          - "LiteLLM is listening on port {{ _litellm_port }}"
+          - "LiteLLM is listening on https://0.0.0.0:{{ _litellm_port }} (self-signed TLS)"
           - "AO AI credential base_url: {{ bedrock_ai_base_url }}"
           - "AO AI credential api_key: {{ _litellm_api_key }}"
           - "AO AI credential / agent model name: {{ _litellm_model_name }}"
