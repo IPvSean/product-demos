@@ -406,6 +406,24 @@
         }}
       project_id: "{{ ao_demo_project_id }}"
 
+# Dual-entry workflows concatenate ${trigger_manual.x}${trigger_webhook.x}.
+# AO now requires every referenced node id to be upstream, so the unused
+# trigger fails verification. ${trigger.x} is the trigger that actually fired.
+- name: Point dual-trigger expressions at the firing trigger
+  ansible.builtin.set_fact:
+    __ao_payload: >-
+      {{
+        __ao_payload
+        | combine({
+            'workflow_definition': (
+              __ao_payload.workflow_definition
+              | to_json
+              | regex_replace('\\$\\{trigger_(manual|webhook)\\.', '${trigger.')
+              | from_json
+            )
+          })
+      }}
+
 - name: Find existing AO workflows
   ansible.builtin.uri:
     url: "{{ ao_api_url }}/workflows?limit=100"
