@@ -2,9 +2,28 @@
 # Stand up LiteLLM in front of Amazon Bedrock so automation orchestrator can
 # use an OpenAI-compatible base_url / api_key / model credential.
 # Default APD target is aws-rhel10 from Deploy Cloud Stack.
+#
+# Do not set a JT-level limit of aws-rhel10 alone: that skips this localhost
+# preflight and Ansible then exits 0 with "skipping: no hosts matched".
+
+- name: Require aws-rhel10 for Bedrock inference endpoint
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    _bedrock_target: "{{ target_hosts | default('aws-rhel10') }}"
+  tasks:
+    - name: Assert Bedrock target host is in inventory
+      ansible.builtin.assert:
+        that:
+          - _bedrock_target in (groups['all'] | default([]))
+        fail_msg: >-
+          Host '{{ _bedrock_target }}' is not in inventory.
+          Run Deploy Cloud Stack in AWS first, then re-launch
+          Infrastructure | AWS - Setup Bedrock (or this job).
 
 - name: Provision Bedrock inference endpoint (LiteLLM proxy)
-  hosts: "{{ target_hosts | default('all') }}"
+  hosts: "{{ target_hosts | default('aws-rhel10') }}"
   become: true
   gather_facts: true
   vars:
