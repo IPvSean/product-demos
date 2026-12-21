@@ -340,10 +340,19 @@
               )
               else (
                 [
-                  'AO Bedrock: not wired — run Infrastructure | AWS - Setup Bedrock on aws-rhel10, then re-run Install',
+                  'AO Bedrock: credential/integration created but no model id yet — AO workers could not list LiteLLM models (TCP 4000 / HTTPS). Re-run Setup Bedrock, then Install.',
                 ]
-                if (ao_bedrock_demos | default([]) | length) > 0
-                else []
+                if (
+                  (ao_bedrock_present | default(false) | bool)
+                  and (ao_bedrock_demos | default([]) | length) > 0
+                )
+                else (
+                  [
+                    'AO Bedrock: not wired — run Infrastructure | AWS - Setup Bedrock on aws-rhel10, then re-run Install',
+                  ]
+                  if (ao_bedrock_demos | default([]) | length) > 0
+                  else []
+                )
               )
             )
           }}

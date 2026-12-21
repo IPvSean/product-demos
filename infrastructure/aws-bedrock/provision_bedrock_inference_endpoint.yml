@@ -12,6 +12,9 @@
   gather_facts: false
   vars:
     _bedrock_target: "{{ target_hosts | default('aws-rhel10') }}"
+    _bedrock_aws_region: "{{ aws_region | default('us-east-2') }}"
+    _litellm_port: "{{ litellm_port | default(4000) }}"
+    _bedrock_sg_name: "{{ create_vm_aws_securitygroup_name | default('aws-test-sg') }}"
   tasks:
     - name: Assert Bedrock target host is in inventory
       ansible.builtin.assert:
@@ -21,6 +24,30 @@
           Host '{{ _bedrock_target }}' is not in inventory.
           Run Deploy Cloud Stack in AWS first, then re-launch
           Infrastructure | AWS - Setup Bedrock (or this job).
+
+    # AO workers call LiteLLM on the public IP. Cloud stack aws-test-sg does
+    # not include 4000 unless we add it (same pattern as Gitea/Kafka).
+    - name: Look up demo security group for Bedrock LiteLLM
+      amazon.aws.ec2_security_group_info:
+        region: "{{ _bedrock_aws_region }}"
+        filters:
+          group-name: "{{ _bedrock_sg_name }}"
+      register: bedrock_security_group
+      failed_when: false
+
+    - name: Allow LiteLLM HTTPS on the demo security group
+      when: (bedrock_security_group.security_groups | default([]) | length) > 0
+      amazon.aws.ec2_security_group:
+        name: "{{ _bedrock_sg_name }}"
+        description: "{{ bedrock_security_group.security_groups[0].description }}"
+        region: "{{ _bedrock_aws_region }}"
+        vpc_id: "{{ bedrock_security_group.security_groups[0].vpc_id }}"
+        purge_rules: false
+        rules:
+          - proto: tcp
+            ports:
+              - "{{ _litellm_port | int }}"
+            cidr_ip: 0.0.0.0/0
 
 - name: Provision Bedrock inference endpoint (LiteLLM proxy)
   hosts: "{{ target_hosts | default('aws-rhel10') }}"

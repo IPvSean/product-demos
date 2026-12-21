@@ -570,10 +570,25 @@
           }}
       no_log: true
 
+    - name: Warn when AO Bedrock model list is empty
+      when: (ao_bedrock_llm_model_id | default('') | length) == 0
+      ansible.builtin.set_fact:
+        ao_seed_warnings: >-
+          {{
+            (ao_seed_warnings | default([]))
+            + [
+              'APD Bedrock exists in AO but listed no models from '
+              ~ (ao_bedrock_base_url | default('the LiteLLM URL'))
+              ~ '. AO workers must reach TCP 4000 on aws-rhel10 (Setup Bedrock '
+              ~ 'opens aws-test-sg) over HTTPS. Re-run Setup Bedrock, then Install.'
+            ]
+          }}
+
     - name: Show AO Bedrock wiring result
       ansible.builtin.debug:
         msg: >-
-          AO Bedrock LLM integration '{{ ao_bedrock_llm_integration_name }}' is ready
+          AO Bedrock LLM integration '{{ ao_bedrock_llm_integration_name }}' is
+          {{ 'ready' if (ao_bedrock_llm_model_id | default('') | length) > 0 else 'incomplete (no models)' }}
           (credential={{ ao_bedrock_llm_credential_id }},
           model={{ ao_bedrock_model_name }},
           model_id={{ ao_bedrock_llm_model_id | default('(none)') }}).
