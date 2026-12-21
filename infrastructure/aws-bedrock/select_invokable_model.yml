@@ -53,21 +53,19 @@
   ansible.builtin.set_fact:
     bedrock_model_probe_json: "{{ bedrock_model_probe.stdout | from_json }}"
 
+- name: Show Bedrock model probe result
+  ansible.builtin.debug:
+    msg:
+      - "{{ bedrock_model_probe.stderr | default('') }}"
+      - "{{ bedrock_model_probe.stdout | default('') }}"
+
 - name: Fail when no Bedrock model is invokable
-  when: (bedrock_model_probe_json.model_id | default('') | length) == 0
+  when: (bedrock_model_probe_json.model_id | default('', true) | length) == 0
   ansible.builtin.fail:
     msg:
       - No Bedrock model accepted Converse in this account (EOL, missing access, or SCP deny).
-      - >-
-        Last attempts:
-        {{
-          bedrock_model_probe_json.tried
-          | default([])
-          | map(attribute='model_id')
-          | list
-          | join(', ')
-        }}
       - "{{ bedrock_model_probe.stderr | default('') }}"
+      - "{{ bedrock_model_probe.stdout | default('') }}"
 
 - name: Store selected Bedrock model
   ansible.builtin.set_fact:
