@@ -169,12 +169,14 @@
             )
           }}
 
+    # Use one MCP toolset, not /mcp (all tools). Binding every AAP MCP tool
+    # (144+) into a Bedrock structured-output agent blows up LLM streaming.
     - name: Build AO AAP MCP integration configuration
       ansible.builtin.set_fact:
-        ao_aap_mcp_base_url: "https://{{ ao_aap_mcp_host }}/mcp"
+        ao_aap_mcp_base_url: "https://{{ ao_aap_mcp_host }}/mcp/job_management"
         ao_aap_mcp_integration_config:
           integration_type: mcp_server
-          base_url: "https://{{ ao_aap_mcp_host }}/mcp"
+          base_url: "https://{{ ao_aap_mcp_host }}/mcp/job_management"
           allow_http: false
           insecure_skip_tls_verify: true
 
@@ -272,9 +274,78 @@
       failed_when: false
       no_log: true
 
+    # Plan Remediation uses tool_selection_strategy ALL. Binding every MCP
+    # tool (144 from /mcp, 52 from job_management) into Bedrock structured
+    # output fails LLM streaming. Enable only list/read job-template tools.
+    - name: Set AAP MCP tool allowlist
+      ansible.builtin.set_fact:
+        ao_aap_mcp_enabled_tool_names: >-
+          {{
+            ao_aap_mcp_enabled_tool_names
+            | default([
+                'job_templates_list',
+                'job_templates_retrieve',
+                'unified_job_templates_list'
+              ])
+          }}
+        ao_mcp_tools_all: []
+        ao_mcp_tools_cursor: ""
+
+    - name: List AO tools for MCP prune
+      ansible.builtin.include_tasks: tasks/list_ao_tools_page.yml
+
+    - name: Disable extra AAP MCP tools
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/tools/{{ item.id }}"
+        method: PATCH
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+          Content-Type: application/json
+        body_format: json
+        body:
+          enabled: false
+        validate_certs: false
+        status_code: [200, 202]
+      loop: >-
+        {{
+          ao_mcp_tools_all
+          | selectattr('integration_id', 'equalto', ao_aap_mcp_integration_id)
+          | rejectattr('name', 'in', ao_aap_mcp_enabled_tool_names)
+          | selectattr('enabled', 'equalto', true)
+          | list
+        }}
+      loop_control:
+        label: "{{ item.name }}"
+      no_log: true
+
+    - name: Enable allowlisted AAP MCP tools
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/tools/{{ item.id }}"
+        method: PATCH
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+          Content-Type: application/json
+        body_format: json
+        body:
+          enabled: true
+        validate_certs: false
+        status_code: [200, 202]
+      loop: >-
+        {{
+          ao_mcp_tools_all
+          | selectattr('integration_id', 'equalto', ao_aap_mcp_integration_id)
+          | selectattr('name', 'in', ao_aap_mcp_enabled_tool_names)
+          | selectattr('enabled', 'equalto', false)
+          | list
+        }}
+      loop_control:
+        label: "{{ item.name }}"
+      no_log: true
+
     - name: Show AO AAP MCP wiring result
       ansible.builtin.debug:
         msg: >-
           AO AAP MCP '{{ ao_aap_mcp_integration_name }}' is ready
           ({{ ao_aap_mcp_base_url }}, credential={{ ao_aap_mcp_credential_id }},
-          integration={{ ao_aap_mcp_integration_id }}).
+          integration={{ ao_aap_mcp_integration_id }},
+          tools={{ ao_aap_mcp_enabled_tool_names | join(',') }}).

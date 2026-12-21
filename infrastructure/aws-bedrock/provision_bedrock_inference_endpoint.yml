@@ -49,6 +49,9 @@
               - "{{ _litellm_port | int }}"
             cidr_ip: 0.0.0.0/0
 
+    - name: Select an invokable Bedrock model
+      ansible.builtin.include_tasks: select_invokable_model.yml
+
 - name: Provision Bedrock inference endpoint (LiteLLM proxy)
   hosts: "{{ target_hosts | default('aws-rhel10') }}"
   become: true
@@ -56,9 +59,20 @@
   vars:
     # Do not self-assign survey vars (aws_region, bedrock_model_id, …) — that
     # recurses under ansible-core templating. Default at use / via underscore names.
-    _bedrock_aws_region: "{{ aws_region | default('us-east-2') }}"
+    _bedrock_aws_region: >-
+      {{
+        hostvars['localhost']['bedrock_invoke_region_selected']
+        | default(aws_region, true)
+        | default('us-east-2')
+      }}
+    # LiteLLM alias stays bedrock-claude so AO Install does not need a rename.
+    # Underlying id comes from the Converse probe on localhost (SCP/EOL skip).
     _bedrock_model_id: >-
-      {{ bedrock_model_id | default('anthropic.claude-3-5-sonnet-20241022-v2:0') }}
+      {{
+        hostvars['localhost']['bedrock_model_id_selected']
+        | default(bedrock_model_id, true)
+        | default('us.anthropic.claude-sonnet-5-5')
+      }}
     _litellm_model_name: "{{ litellm_model_name | default('bedrock-claude') }}"
     _litellm_port: "{{ litellm_port | default(4000) }}"
     _litellm_api_key: "{{ litellm_api_key | default('sk-bedrock-demo-key') }}"
@@ -174,20 +188,40 @@
       register: litellm_run
       changed_when: litellm_run.rc == 0
 
-    - name: Wait for LiteLLM health over HTTPS
+    # /health without a key returns 401; /health with a key returns 200 even
+    # when every Bedrock endpoint is unhealthy (EOL model, SCP deny). Probe
+    # liveliness first, then require healthy_count > 0.
+    - name: Wait for LiteLLM process over HTTPS
+      ansible.builtin.uri:
+        url: "https://127.0.0.1:{{ _litellm_port }}/health/liveliness"
+        validate_certs: false
+        status_code: [200]
+      register: litellm_alive
+      retries: 30
+      delay: 5
+      until: (litellm_alive.status | default(-1) | int) == 200
+      ignore_errors: true
+
+    - name: Probe Bedrock through LiteLLM
       ansible.builtin.uri:
         url: "https://127.0.0.1:{{ _litellm_port }}/health"
         validate_certs: false
-        status_code: [200, 401]
+        headers:
+          Authorization: "Bearer {{ _litellm_api_key }}"
+        status_code: [200]
+        return_content: true
       register: litellm_health
-      retries: 30
+      retries: 12
       delay: 5
-      # status is -1 on connection refused; requiring a real HTTP code forces retries
-      until: litellm_health.status | default(-1) in [200, 401]
+      until: (litellm_health.json.healthy_count | default(0) | int) > 0
       ignore_errors: true
+      no_log: true
 
     - name: Show LiteLLM container diagnostics when health check fails
-      when: litellm_health is failed or litellm_health.status | default(-1) not in [200, 401]
+      when: >-
+        litellm_alive is failed
+        or (litellm_alive.status | default(-1) | int) != 200
+        or (litellm_health.json.healthy_count | default(0) | int) == 0
       block:
         - name: Inspect LiteLLM container status
           ansible.builtin.command:
@@ -217,6 +251,18 @@
           ansible.builtin.fail:
             msg:
               - "LiteLLM did not become healthy on https://127.0.0.1:{{ _litellm_port }}."
+              - "Bedrock healthy_count={{ litellm_health.json.healthy_count | default(0) }}."
+              - >-
+                First Bedrock error:
+                {{
+                  (
+                    (
+                      (litellm_health.json | default({})).unhealthy_endpoints
+                      | default([{}])
+                    )
+                    | first
+                  ).error | default('unavailable')
+                }}
               - "podman ps: {{ litellm_ps.stdout | default('') }}"
               - "podman logs: {{ litellm_logs.stdout | default('') }}{{ litellm_logs.stderr | default('') }}"
 

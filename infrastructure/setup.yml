@@ -1190,7 +1190,11 @@ controller_templates:
           type: text
           variable: bedrock_model_id
           required: true
-          default: anthropic.claude-3-5-sonnet-20241022-v2:0
+          default: us.anthropic.claude-sonnet-5-5
+          help_text: >-
+            US geo inference profile for Claude Sonnet 5.5. Claude 3.5 Sonnet
+            v2 (anthropic.claude-3-5-sonnet-20241022-v2:0) reached EOL and
+            returns 404 from Bedrock.
 
   - name: "Infrastructure | AWS - Provision Bedrock Inference Endpoint"
     description: >-
@@ -1242,7 +1246,11 @@ controller_templates:
           type: text
           variable: bedrock_model_id
           required: true
-          default: anthropic.claude-3-5-sonnet-20241022-v2:0
+          default: us.anthropic.claude-sonnet-5-5
+          help_text: >-
+            US geo inference profile for Claude Sonnet 5.5. Claude 3.5 Sonnet
+            v2 (anthropic.claude-3-5-sonnet-20241022-v2:0) reached EOL and
+            returns 404 from Bedrock.
 
   - name: "Infrastructure | AWS - Setup SQS Queue (Bedrock)"
     description: >-

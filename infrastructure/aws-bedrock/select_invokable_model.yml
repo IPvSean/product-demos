@@ -1,0 +1,90 @@
+---
+# Probe Converse until one model works. Listing is not enough (EOL + SCP).
+- name: Check boto3 for Bedrock probe
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - -c
+      - import boto3
+  register: bedrock_boto3_check
+  changed_when: false
+  failed_when: false
+
+- name: Install boto3 for Bedrock probe
+  when: (bedrock_boto3_check.rc | default(1) | int) != 0
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - -m
+      - pip
+      - install
+      - --user
+      - boto3
+      - botocore
+  register: bedrock_boto3_install
+  changed_when: "'Successfully installed' in (bedrock_boto3_install.stdout | default(''))"
+
+- name: Select an invokable Bedrock model
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - "{{ playbook_dir }}/select_bedrock_model.py"
+      - --region
+      - "{{ _bedrock_aws_region }}"
+      - --prefer
+      - "{{ bedrock_model_id | default('us.anthropic.claude-sonnet-5-5') }}"
+  register: bedrock_model_probe
+  changed_when: false
+  failed_when: false
+  environment:
+    AWS_DEFAULT_REGION: "{{ _bedrock_aws_region }}"
+    AWS_PROFILE: "{{ _bedrock_aws_profile | default('') }}"
+
+- name: Fail when Bedrock probe printed no JSON
+  when: (bedrock_model_probe.stdout | default('') | length) == 0
+  ansible.builtin.fail:
+    msg:
+      - Bedrock model probe produced no JSON.
+      - "rc={{ bedrock_model_probe.rc | default('none') }}"
+      - "{{ bedrock_model_probe.stderr | default('') }}"
+      - "{{ bedrock_model_probe.stdout | default('') }}"
+
+- name: Parse Bedrock model probe
+  ansible.builtin.set_fact:
+    bedrock_model_probe_json: "{{ bedrock_model_probe.stdout | from_json }}"
+
+- name: Fail when no Bedrock model is invokable
+  when: (bedrock_model_probe_json.model_id | default('') | length) == 0
+  ansible.builtin.fail:
+    msg:
+      - No Bedrock model accepted Converse in this account (EOL, missing access, or SCP deny).
+      - >-
+        Last attempts:
+        {{
+          bedrock_model_probe_json.tried
+          | default([])
+          | map(attribute='model_id')
+          | list
+          | join(', ')
+        }}
+      - "{{ bedrock_model_probe.stderr | default('') }}"
+
+- name: Store selected Bedrock model
+  ansible.builtin.set_fact:
+    bedrock_model_id_selected: "{{ bedrock_model_probe_json.model_id }}"
+    bedrock_invoke_region_selected: "{{ bedrock_model_probe_json.region }}"
+
+- name: Show selected Bedrock model
+  ansible.builtin.debug:
+    msg:
+      - "Using Bedrock model {{ bedrock_model_id_selected }} in {{ bedrock_invoke_region_selected }}"
+      - >-
+        Skipped
+        {{
+          bedrock_model_probe_json.tried
+          | default([])
+          | rejectattr('ok')
+          | map(attribute='model_id')
+          | list
+          | join(', ')
+        }}

@@ -24,7 +24,7 @@ Do **not** bind LiteMaaS on this workflow's agent steps. Use **APD Bedrock** fro
 
 ## Presenter order
 
-1. Run **Setup Bedrock** (region matching the stack). It preflights **aws-rhel10** in inventory (same pattern as Config Drift). Confirm job output prints an **https://** `base_url` / `api_key` / `model`, and Controller **Bedrock AI** is filled (AO rejects `http://` LLM endpoints).
+1. Run **Setup Bedrock** (region matching the stack). It preflights **aws-rhel10** in inventory (same pattern as Config Drift). Confirm job output prints an **https://** `base_url` / `api_key` / `model`, and Controller **Bedrock AI** is filled (AO rejects `http://` LLM endpoints). The job prefers Claude 5.5, then probes Converse until it finds a model this account can actually invoke (RHDP SCPs often deny `inference-profile/*`). LiteLLM alias stays `bedrock-claude`.
 2. Run **Infrastructure ǀ Enable AAP MCP server on operator deployment** (defaults `aap` / `aap`). Job output prints the MCP URL.
 3. Run **Infrastructure ǀ Automation Orchestrator ǀ Install** (or re-run). Seed summary should show **AO Bedrock LLM**, **AO AAP MCP**, and webhook client fields.
 4. Run **Setup Bedrock SQS Monitoring**. Paste webhook URL / client id / secret from the seed summary into the survey.
@@ -37,7 +37,7 @@ Do **not** bind LiteMaaS on this workflow's agent steps. Use **APD Bedrock** fro
 
 Happy path (do not reorder):
 
-Manual **or** SQS webhook → Gather Host Evidence → Bedrock Plan Remediation (agentic + AAP MCP; does **not** launch JTs) → Open OpenFlake Incident (includes AI plan) → Approve Remediation
+Manual **or** SQS webhook → Gather Host Evidence → Bedrock Plan Remediation (agentic + AAP MCP `job_management` list/read tools only; does **not** launch JTs) → Open OpenFlake Incident (includes AI plan) → Approve Remediation
 
 - **Approved** → Run Recommended JT (`Bedrock Demo - Apply Nginx Golden Config`) → Validate Service Healthy → Bedrock Close Summary → Close OpenFlake
 - **Rejected** → Bedrock Rejection Note → Update OpenFlake (work note only; no host changes)

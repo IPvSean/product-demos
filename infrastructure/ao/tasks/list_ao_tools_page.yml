@@ -1,0 +1,33 @@
+---
+# Paginates GET /tools (limit 100, cursor). Call after setting
+# ao_mcp_tools_all: [] and ao_mcp_tools_cursor: "".
+- name: Fetch AO tools page
+  ansible.builtin.uri:
+    url: >-
+      {{
+        ao_api_url ~ '/tools?limit=100'
+        ~ (
+          ''
+          if (ao_mcp_tools_cursor | default('') | length) == 0
+          else ('&cursor=' ~ (ao_mcp_tools_cursor | urlencode))
+        )
+      }}
+    method: GET
+    headers:
+      Authorization: "Bearer {{ ao_api_token }}"
+    validate_certs: false
+    return_content: true
+    status_code: [200]
+  register: ao_mcp_tools_page
+  no_log: true
+
+- name: Accumulate AO tools page
+  ansible.builtin.set_fact:
+    ao_mcp_tools_all: "{{ ao_mcp_tools_all + (ao_mcp_tools_page.json.resources | default([])) }}"
+    ao_mcp_tools_cursor: "{{ ao_mcp_tools_page.json.next | default('') }}"
+
+- name: Fetch next AO tools page
+  when:
+    - (ao_mcp_tools_cursor | default('') | length) > 0
+    - (ao_mcp_tools_all | length) < 500
+  ansible.builtin.include_tasks: tasks/list_ao_tools_page.yml
