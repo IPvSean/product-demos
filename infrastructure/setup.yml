@@ -1,7 +1,9 @@
 ---
 controller_credential_types:
+  # exists: create if missing; do not PATCH types already in use (403).
   - name: ROSA Token
     kind: cloud
+    state: exists
     inputs:
       fields:
         - id: rosa_token
@@ -21,6 +23,7 @@ controller_credential_types:
       Mattermost chat endpoint for AO Notify Chatroom and other demos.
       Filled by Infrastructure | AWS - Provision Mattermost.
     kind: cloud
+    state: exists
     inputs:
       fields:
         - id: mattermost_server
@@ -47,6 +50,7 @@ controller_credential_types:
       Models-as-a-Service (LiteMaaS / LiteLLM) OpenAI-compatible endpoint and
       virtual key. On demo.redhat.com this is pre-filled at catalog boot.
     kind: cloud
+    state: exists
     inputs:
       fields:
         - type: string
@@ -90,6 +94,7 @@ controller_credential_types:
       AWS - Provision Bedrock Inference Endpoint. Do not use LiteMaaS for
       that demo's agent steps.
     kind: cloud
+    state: exists
     inputs:
       fields:
         - type: string
@@ -128,6 +133,7 @@ controller_credential_types:
       OpenFlake ITSM endpoint for AO CI/CD Pipeline (ServiceNow-compatible
       Table API). Filled by Infrastructure | OpenFlake.
     kind: cloud
+    state: exists
     inputs:
       fields:
         - id: instance_url
@@ -166,6 +172,7 @@ controller_credential_types:
       Gitea API endpoint for AO CI/CD Pipeline (Simulate Lightwell PR / Reset).
       Filled by Infrastructure | AWS - Provision Gitea.
     kind: cloud
+    state: exists
     inputs:
       fields:
         - id: gitea_host
