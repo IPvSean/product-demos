@@ -81,6 +81,9 @@
     - name: Wire AO AAP credential and integration
       ansible.builtin.include_tasks: tasks/wire_aap_integration.yml
 
+    - name: Wire Controller Bedrock AI into AO as LLM Provider
+      ansible.builtin.include_tasks: tasks/wire_bedrock_integration.yml
+
     - name: Wire AAP MCP server into AO for agentic tools
       ansible.builtin.include_tasks: tasks/wire_aap_mcp_integration.yml
 
@@ -89,9 +92,6 @@
 
     - name: Run demo preflight checks
       ansible.builtin.include_tasks: tasks/preflight.yml
-
-    - name: Wire Controller Bedrock AI into AO as LLM Provider
-      ansible.builtin.include_tasks: tasks/wire_bedrock_integration.yml
 
     - name: Provision AAP project and job templates for enabled demos
       ansible.builtin.include_tasks: tasks/provision_aap_demos.yml

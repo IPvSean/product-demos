@@ -8,7 +8,7 @@
         ao_api_url ~ '/tools?limit=100'
         ~ (
           ''
-          if (ao_mcp_tools_cursor | default('') | length) == 0
+          if (ao_mcp_tools_cursor | default('', true) | length) == 0
           else ('&cursor=' ~ (ao_mcp_tools_cursor | urlencode))
         )
       }}
@@ -24,10 +24,10 @@
 - name: Accumulate AO tools page
   ansible.builtin.set_fact:
     ao_mcp_tools_all: "{{ ao_mcp_tools_all + (ao_mcp_tools_page.json.resources | default([])) }}"
-    ao_mcp_tools_cursor: "{{ ao_mcp_tools_page.json.next | default('') }}"
+    ao_mcp_tools_cursor: "{{ ao_mcp_tools_page.json.next | default('', true) }}"
 
 - name: Fetch next AO tools page
   when:
-    - (ao_mcp_tools_cursor | default('') | length) > 0
+    - (ao_mcp_tools_cursor | default('', true) | length) > 0
     - (ao_mcp_tools_all | length) < 500
   ansible.builtin.include_tasks: tasks/list_ao_tools_page.yml
