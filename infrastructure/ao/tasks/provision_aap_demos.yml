@@ -356,6 +356,29 @@
   delay: 5
   no_log: true
 
+- name: Look up Ansible Product Demos project
+  ansible.builtin.uri:
+    url: "{{ ao_controller_api }}/projects/?name={{ 'Ansible Product Demos' | urlencode }}"
+    method: GET
+    headers: >-
+      {{
+        {'Authorization': 'Bearer ' ~ _controller_oauth_token, 'Content-Type': 'application/json'}
+        if ao_controller_use_token | bool
+        else {'Content-Type': 'application/json'}
+      }}
+    user: "{{ _controller_username if not (ao_controller_use_token | bool) else omit }}"
+    password: "{{ _controller_password if not (ao_controller_use_token | bool) else omit }}"
+    force_basic_auth: "{{ not (ao_controller_use_token | bool) }}"
+    validate_certs: false
+    return_content: true
+  register: ao_apd_playbooks_project_lookup
+  no_log: true
+
+- name: Store Ansible Product Demos project id
+  ansible.builtin.set_fact:
+    ao_apd_playbooks_project_id: >-
+      {{ (ao_apd_playbooks_project_lookup.json.results | default([{}]))[0].id | default('') }}
+
 - name: Flatten enabled job template definitions
   ansible.builtin.set_fact:
     ao_jt_defs: >-

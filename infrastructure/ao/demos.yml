@@ -311,7 +311,8 @@ ao_demos:
               default: aws-rhel10
               question_description: Inventory limit (default aws-rhel10).
       - name: Bedrock Demo - Publish Troubleshooting Event
-        playbook: aws-bedrock-automated-troubleshooting/playbooks/publish_troubleshooting_event.yml
+        playbook: infrastructure/aws-bedrock/publish_troubleshooting_event.yml
+        project: apd
         credentials:
           - aws
         ask_variables_on_launch: false
@@ -329,7 +330,7 @@ ao_demos:
               type: text
               variable: aws_region
               required: true
-              default: us-east-1
+              default: us-east-2
       - name: Bedrock Demo - Post AO Webhook
         playbook: aws-bedrock-automated-troubleshooting/playbooks/post_ao_webhook.yml
         credentials: []

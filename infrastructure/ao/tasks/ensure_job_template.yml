@@ -17,6 +17,24 @@
   register: ao_jt_lookup
   no_log: true
 
+- name: Select Controller project for {{ ao_jt.name }}
+  ansible.builtin.set_fact:
+    ao_jt_project_id: >-
+      {{
+        ao_apd_playbooks_project_id
+        if (ao_jt.project | default('') == 'apd')
+        else ao_demos_project_id
+      }}
+
+- name: Require Ansible Product Demos project for {{ ao_jt.name }}
+  when: ao_jt.project | default('') == 'apd'
+  ansible.builtin.assert:
+    that:
+      - ao_apd_playbooks_project_id | default('', true) | string | length > 0
+    fail_msg: >-
+      Job template {{ ao_jt.name }} needs the Ansible Product Demos Controller
+      project (playbook {{ ao_jt.playbook }}).
+
 - name: Build job template payload for {{ ao_jt.name }}
   ansible.builtin.set_fact:
     ao_jt_payload: >-
@@ -26,7 +44,7 @@
           'description': 'AO demo playbook (seeded by APD): ' ~ ao_jt.playbook,
           'job_type': 'run',
           'organization': ao_apd_organization_id,
-          'project': ao_demos_project_id,
+          'project': ao_jt_project_id,
           'playbook': ao_jt.playbook,
           'ask_variables_on_launch': ao_jt.ask_variables_on_launch | default(true),
         }
