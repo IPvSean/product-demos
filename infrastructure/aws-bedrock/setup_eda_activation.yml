@@ -25,6 +25,9 @@
     # Do not self-assign survey vars — that recurses under ansible-core templating.
     _bedrock_aws_region: "{{ aws_region | default('us-east-2') }}"
     _ao_webhook_validate_certs: "{{ ao_webhook_validate_certs | default(false) | bool }}"
+    # EDA has no built-in Amazon Web Services type; create one that injects boto3 env vars.
+    bedrock_eda_aws_credential_name: APD AWS SQS
+    bedrock_eda_aws_credential_type: APD Amazon Web Services
 
   tasks:
     - name: Resolve AO Bedrock webhook extras from Automation Orchestrator
@@ -258,6 +261,50 @@
           Bedrock SQS (AWS + AAP Credential + OpenShift Credential). EDA needs
           those keys to listen on SQS.
 
+    - name: List EDA credential types
+      ansible.eda.credential_type_info:
+      register: bedrock_eda_credential_types
+
+    - name: Show EDA credential type names
+      ansible.builtin.debug:
+        msg: "{{ bedrock_eda_credential_types.credential_types | map(attribute='name') | list }}"
+
+    - name: Select existing EDA AWS credential type
+      ansible.builtin.set_fact:
+        bedrock_eda_aws_type_existing: >-
+          {{
+            bedrock_eda_credential_types.credential_types | default([])
+            | selectattr('name', 'equalto', bedrock_eda_aws_credential_type)
+            | list
+            | first
+            | default({})
+          }}
+
+    - name: Ensure EDA credential type for Bedrock SQS AWS
+      when: bedrock_eda_aws_type_existing.id is not defined
+      ansible.eda.credential_type:
+        name: "{{ bedrock_eda_aws_credential_type }}"
+        description: >-
+          Injects AWS keys into the decision environment for
+          amazon.aws.aws_sqs_queue (EDA has no built-in Amazon Web Services type).
+        inputs:
+          fields:
+            - id: username
+              type: string
+              label: Access Key
+            - id: password
+              type: string
+              label: Secret Key
+              secret: true
+          required:
+            - username
+            - password
+        injectors:
+          env:
+            AWS_ACCESS_KEY_ID: !unsafe '{{ username }}'
+            AWS_SECRET_ACCESS_KEY: !unsafe '{{ password }}'
+        state: present
+
     - name: Set EDA AWS credential inputs
       ansible.builtin.set_fact:
         bedrock_eda_aws_inputs:
@@ -265,41 +312,15 @@
           password: "{{ lookup('ansible.builtin.env', 'AWS_SECRET_ACCESS_KEY') }}"
       no_log: true
 
-    - name: Add STS token to EDA AWS credential inputs when present
-      when: >-
-        (lookup('ansible.builtin.env', 'AWS_SECURITY_TOKEN') | default('', true) | length > 0)
-        or (lookup('ansible.builtin.env', 'AWS_SESSION_TOKEN') | default('', true) | length > 0)
-      ansible.builtin.set_fact:
-        bedrock_eda_aws_inputs: >-
-          {{
-            bedrock_eda_aws_inputs | combine({
-              'security_token': lookup('ansible.builtin.env', 'AWS_SECURITY_TOKEN')
-                | default(lookup('ansible.builtin.env', 'AWS_SESSION_TOKEN'), true)
-            })
-          }}
+    - name: Create EDA AWS SQS credential
+      ansible.eda.credential:
+        name: "{{ bedrock_eda_aws_credential_name }}"
+        description: AWS keys for Bedrock SQS source
+        organization_name: "{{ bedrock_apd_organization }}"
+        credential_type_name: "{{ bedrock_eda_aws_credential_type }}"
+        inputs: "{{ bedrock_eda_aws_inputs }}"
+        state: present
       no_log: true
-
-    - name: Ensure EDA AWS credential exists for SQS source
-      block:
-        - name: Create or update EDA AWS credential
-          ansible.builtin.include_role:
-            name: infra.aap_configuration.eda_credentials
-          vars:
-            eda_credentials:
-              - name: AWS
-                description: AWS credential for Bedrock SQS source
-                organization: "{{ bedrock_apd_organization }}"
-                credential_type: Amazon Web Services
-                inputs: "{{ bedrock_eda_aws_inputs }}"
-      rescue:
-        - name: Fail clearly when EDA AWS credential cannot be saved
-          ansible.builtin.fail:
-            msg: >-
-              Could not create or update the EDA AWS credential used to listen
-              on SQS. Confirm this job template still has the AWS credential
-              attached (AWS + AAP Credential + OpenShift Credential). If an EDA
-              credential named AWS already exists with a different type, delete
-              it in Event-Driven Ansible and re-run.
 
     - name: Look up existing Bedrock rulebook activation
       ansible.eda.rulebook_activation_info:
@@ -340,7 +361,7 @@
             decision_environment: "{{ bedrock_eda_decision_environment }}"
             eda_credentials:
               - AAP Credential
-              - AWS
+              - "{{ bedrock_eda_aws_credential_name }}"
             enabled: true
             restart_policy: always
             extra_vars:
