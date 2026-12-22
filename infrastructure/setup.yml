@@ -1885,8 +1885,6 @@ controller_workflows:
       EventBridge → SQS), then activate the EDA rulebook that posts to
       the AO webhook. Looks up webhook client fields from Automation
       Orchestrator. Fails if AO is not installed (run AO Install first).
-      CloudWatch setup is best-effort: EDA still runs if the agent or
-      alarm is blocked.
     labels:
       - aws.ec2
       - eda
@@ -1911,59 +1909,34 @@ controller_workflows:
             - us-east-2
             - us-west-1
             - us-west-2
-    # Survey answers inherit to child JTs (same pattern as ROSA Lifecycle).
-    workflow_nodes:
+    # Wipe leftover success+failure edges from the CloudWatch insert
+    # (Controller: Relationship not allowed). Survey answers inherit to
+    # child JTs (same pattern as ROSA Lifecycle).
+    destroy_current_nodes: true
+    simplified_workflow_nodes:
       - identifier: Check Cloud Stack
-        related:
-          success_nodes:
-            - identifier: Setup SQS Queue
-          failure_nodes:
-            - identifier: Cloud Stack Required
-        unified_job_template:
-          name: Infrastructure | AWS - Check Cloud Stack (Bedrock)
-          organization:
-            name: Ansible Product Demos (APD)
-            type: organization
-          type: job_template
+        unified_job_template: Infrastructure | AWS - Check Cloud Stack (Bedrock)
+        success_nodes:
+          - Setup SQS Queue
+        failure_nodes:
+          - Cloud Stack Required
       - identifier: Cloud Stack Required
-        unified_job_template:
-          name: SUBMIT FEEDBACK
-          organization:
-            name: Ansible Product Demos (APD)
-            type: organization
-          type: job_template
+        unified_job_template: SUBMIT FEEDBACK
         extra_data:
           feedback: >-
             aws-rhel10 was not found in inventory. Run Deploy Cloud Stack in
             AWS first, then re-launch Infrastructure | AWS - Setup Bedrock
             SQS Monitoring.
       - identifier: Setup SQS Queue
-        related:
-          success_nodes:
-            - identifier: Setup CloudWatch
-        unified_job_template:
-          name: Infrastructure | AWS - Setup SQS Queue (Bedrock)
-          organization:
-            name: Ansible Product Demos (APD)
-            type: organization
-          type: job_template
+        unified_job_template: Infrastructure | AWS - Setup SQS Queue (Bedrock)
+        success_nodes:
+          - Setup CloudWatch
       - identifier: Setup CloudWatch
-        related:
-          always_nodes:
-            - identifier: Setup EDA
-        unified_job_template:
-          name: Infrastructure | AWS - Setup CloudWatch Nginx Monitoring
-          organization:
-            name: Ansible Product Demos (APD)
-            type: organization
-          type: job_template
+        unified_job_template: Infrastructure | AWS - Setup CloudWatch Nginx Monitoring
+        success_nodes:
+          - Setup EDA
       - identifier: Setup EDA
-        unified_job_template:
-          name: Infrastructure | Setup Rulebook for Bedrock SQS
-          organization:
-            name: Ansible Product Demos (APD)
-            type: organization
-          type: job_template
+        unified_job_template: Infrastructure | Setup Rulebook for Bedrock SQS
 
   - name: Infrastructure | Config Drift - Full Setup
     description: >-
