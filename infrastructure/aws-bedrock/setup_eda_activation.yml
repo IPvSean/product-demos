@@ -248,19 +248,58 @@
                 }}
               verify_ssl: "{{ lookup('ansible.builtin.env', 'CONTROLLER_VERIFY_SSL') | default(false) | bool }}"
 
+    - name: Require AWS keys for the EDA SQS credential
+      ansible.builtin.assert:
+        that:
+          - lookup('ansible.builtin.env', 'AWS_ACCESS_KEY_ID') | default('', true) | length > 0
+          - lookup('ansible.builtin.env', 'AWS_SECRET_ACCESS_KEY') | default('', true) | length > 0
+        fail_msg: >-
+          Attach the AWS credential to Infrastructure | Setup Rulebook for
+          Bedrock SQS (AWS + AAP Credential + OpenShift Credential). EDA needs
+          those keys to listen on SQS.
+
+    - name: Set EDA AWS credential inputs
+      ansible.builtin.set_fact:
+        bedrock_eda_aws_inputs:
+          username: "{{ lookup('ansible.builtin.env', 'AWS_ACCESS_KEY_ID') }}"
+          password: "{{ lookup('ansible.builtin.env', 'AWS_SECRET_ACCESS_KEY') }}"
+      no_log: true
+
+    - name: Add STS token to EDA AWS credential inputs when present
+      when: >-
+        (lookup('ansible.builtin.env', 'AWS_SECURITY_TOKEN') | default('', true) | length > 0)
+        or (lookup('ansible.builtin.env', 'AWS_SESSION_TOKEN') | default('', true) | length > 0)
+      ansible.builtin.set_fact:
+        bedrock_eda_aws_inputs: >-
+          {{
+            bedrock_eda_aws_inputs | combine({
+              'security_token': lookup('ansible.builtin.env', 'AWS_SECURITY_TOKEN')
+                | default(lookup('ansible.builtin.env', 'AWS_SESSION_TOKEN'), true)
+            })
+          }}
+      no_log: true
+
     - name: Ensure EDA AWS credential exists for SQS source
-      ansible.builtin.include_role:
-        name: infra.aap_configuration.eda_credentials
-      vars:
-        eda_credentials:
-          - name: AWS
-            description: AWS credential for Bedrock SQS source
-            organization: "{{ bedrock_apd_organization }}"
-            credential_type: Amazon Web Services
-            inputs:
-              username: "{{ lookup('ansible.builtin.env', 'AWS_ACCESS_KEY_ID') | default(omit, true) }}"
-              password: "{{ lookup('ansible.builtin.env', 'AWS_SECRET_ACCESS_KEY') | default(omit, true) }}"
-              security_token: "{{ lookup('ansible.builtin.env', 'AWS_SESSION_TOKEN') | default(omit, true) }}"
+      block:
+        - name: Create or update EDA AWS credential
+          ansible.builtin.include_role:
+            name: infra.aap_configuration.eda_credentials
+          vars:
+            eda_credentials:
+              - name: AWS
+                description: AWS credential for Bedrock SQS source
+                organization: "{{ bedrock_apd_organization }}"
+                credential_type: Amazon Web Services
+                inputs: "{{ bedrock_eda_aws_inputs }}"
+      rescue:
+        - name: Fail clearly when EDA AWS credential cannot be saved
+          ansible.builtin.fail:
+            msg: >-
+              Could not create or update the EDA AWS credential used to listen
+              on SQS. Confirm this job template still has the AWS credential
+              attached (AWS + AAP Credential + OpenShift Credential). If an EDA
+              credential named AWS already exists with a different type, delete
+              it in Event-Driven Ansible and re-run.
 
     - name: Look up existing Bedrock rulebook activation
       ansible.eda.rulebook_activation_info:
