@@ -286,7 +286,7 @@
         name: "{{ bedrock_eda_aws_credential_type }}"
         description: >-
           Injects AWS keys into the decision environment for
-          amazon.aws.aws_sqs_queue (EDA has no built-in Amazon Web Services type).
+          ansible.eda.aws_sqs_queue (EDA has no built-in Amazon Web Services type).
         inputs:
           fields:
             - id: username
