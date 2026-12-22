@@ -11,7 +11,7 @@ Run once per lab before binding AO Task agent credentials. Do **not** use LiteMa
 | Infrastructure ǀ AWS - Provision Bedrock Access | [`provision_bedrock_access.yml`](provision_bedrock_access.yml) | Verify Bedrock model list access in the lab account |
 | Infrastructure ǀ AWS - Provision Bedrock Inference Endpoint | [`provision_bedrock_inference_endpoint.yml`](provision_bedrock_inference_endpoint.yml) | Start LiteLLM (Podman) on **aws-rhel10** and upsert Controller **Bedrock AI** |
 | Infrastructure ǀ AWS - Setup SQS Queue (Bedrock) | [`setup_sqs_queue.yml`](setup_sqs_queue.yml) | Create `aap-bedrock-troubleshooting` |
-| Infrastructure ǀ Setup Rulebook for Bedrock SQS | [`setup_eda_activation.yml`](setup_eda_activation.yml) | Activate EDA → Post AO Webhook |
+| Infrastructure ǀ Setup Rulebook for Bedrock SQS | [`setup_eda_activation.yml`](setup_eda_activation.yml) | Activate EDA → AO webhook (looks up AO; requires Install) |
 
 Prefer the setup workflows in [`../setup.yml`](../setup.yml):
 

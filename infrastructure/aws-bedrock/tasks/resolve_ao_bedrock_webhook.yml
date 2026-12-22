@@ -1,0 +1,130 @@
+---
+# Look up the AO Bedrock webhook identity seeded by AO Install.
+# Fails clearly when AO (or the APD Bedrock Webhook account) is missing.
+- name: Require OpenShift API access to look up Automation Orchestrator
+  ansible.builtin.assert:
+    that:
+      - lookup('ansible.builtin.env', 'K8S_AUTH_HOST') | default('', true) | length > 0
+      - lookup('ansible.builtin.env', 'K8S_AUTH_API_KEY') | default('', true) | length > 0
+    fail_msg: >-
+      Attach an OpenShift Credential to Infrastructure | Setup Rulebook for
+      Bedrock SQS so this job can find Automation Orchestrator.
+
+- name: Look up Automation Orchestrator Route
+  kubernetes.core.k8s_info:
+    api_version: route.openshift.io/v1
+    kind: Route
+    name: automation-orchestrator
+    namespace: automation-orchestrator
+  register: ao_webhook_route
+
+- name: Fail when Automation Orchestrator is not installed
+  ansible.builtin.assert:
+    that:
+      - ao_webhook_route.resources | default([]) | length > 0
+    fail_msg: >-
+      Automation Orchestrator is not installed (no Route automation-orchestrator
+      in namespace automation-orchestrator). Run Infrastructure | Automation
+      Orchestrator | Install first, then re-run this job.
+
+- name: Look up Automation Orchestrator admin password
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Secret
+    name: automation-orchestrator-initial-admin-password
+    namespace: automation-orchestrator
+  register: ao_webhook_admin_secret
+  no_log: true
+
+- name: Fail when Automation Orchestrator admin secret is missing
+  ansible.builtin.assert:
+    that:
+      - ao_webhook_admin_secret.resources | default([]) | length > 0
+    fail_msg: >-
+      Automation Orchestrator is present but the admin password secret is
+      missing. Re-run Infrastructure | Automation Orchestrator | Install.
+
+- name: Set AO API connection facts for webhook lookup
+  ansible.builtin.set_fact:
+    ao_api_host: "{{ ao_webhook_route.resources[0].spec.host }}"
+    ao_api_url: "https://{{ ao_webhook_route.resources[0].spec.host }}/api/v1"
+    ao_admin_password: "{{ ao_webhook_admin_secret.resources[0].data.password | b64decode }}"
+  no_log: true
+
+- name: Log in to Automation Orchestrator API
+  block:
+    - name: Include AO login
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../ao/tasks/ao_login.yml"
+  rescue:
+    - name: Fail when AO login is unavailable
+      ansible.builtin.fail:
+        msg: >-
+          Could not log in to Automation Orchestrator at {{ ao_api_url }}.
+          Run Infrastructure | Automation Orchestrator | Install first, then
+          re-run this job.
+
+- name: List AO service accounts for Bedrock webhook
+  ansible.builtin.uri:
+    url: "{{ ao_api_url }}/service_accounts?limit=100"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ ao_api_token }}"
+    validate_certs: false
+    return_content: true
+    status_code: [200]
+  register: ao_bedrock_service_accounts
+  no_log: true
+
+- name: Select APD Bedrock Webhook service account
+  ansible.builtin.set_fact:
+    ao_bedrock_sa_existing: >-
+      {{
+        ao_bedrock_service_accounts.json.resources
+        | default(ao_bedrock_service_accounts.json.results | default([]))
+        | selectattr('name', 'equalto', ao_bedrock_service_account_name | default('APD Bedrock Webhook'))
+        | list
+        | first
+        | default({})
+      }}
+
+- name: Fail when APD Bedrock Webhook was not seeded
+  ansible.builtin.assert:
+    that:
+      - ao_bedrock_sa_existing.id | default('', true) | length > 0
+    fail_msg: >-
+      Automation Orchestrator is installed but the APD Bedrock Webhook service
+      account is missing. Re-run Infrastructure | Automation Orchestrator |
+      Install so seed creates that account, then re-run this job.
+
+- name: Mint AO Bedrock webhook client credentials
+  ansible.builtin.uri:
+    url: "{{ ao_api_url }}/service_accounts/{{ ao_bedrock_sa_existing.id }}/credentials"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ ao_api_token }}"
+      Content-Type: application/json
+    body_format: json
+    body:
+      credential_type: client_credentials
+    validate_certs: false
+    status_code: [200, 201]
+    return_content: true
+  register: ao_bedrock_sa_cred
+  no_log: true
+
+- name: Require minted webhook client credentials
+  ansible.builtin.assert:
+    that:
+      - ao_bedrock_sa_cred.json.identifier | default('', true) | length > 0
+      - ao_bedrock_sa_cred.json.client_secret | default('', true) | length > 0
+    fail_msg: >-
+      AO returned the APD Bedrock Webhook account but did not mint client
+      credentials. Re-run Infrastructure | Automation Orchestrator | Install.
+
+- name: Store AO Bedrock webhook extras for EDA
+  ansible.builtin.set_fact:
+    ao_webhook_url: >-
+      https://{{ ao_api_host }}/api/v1/webhooks/bedrock-automated-troubleshooting
+    ao_webhook_client_id: "{{ ao_bedrock_sa_cred.json.identifier }}"
+    ao_webhook_client_secret: "{{ ao_bedrock_sa_cred.json.client_secret }}"
+  no_log: true

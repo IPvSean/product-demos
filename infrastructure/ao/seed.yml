@@ -328,9 +328,7 @@
                 + (
                   [
                     'AO Bedrock webhook URL: ' ~ ao_bedrock_webhook_url,
-                    'AO Bedrock webhook client_id: ' ~ ao_bedrock_client_id,
-                    'AO Bedrock webhook client_secret: ' ~ ao_bedrock_client_secret,
-                    'Paste those into Infrastructure | Setup Rulebook for Bedrock SQS',
+                    'Setup Bedrock SQS Monitoring looks up webhook client fields automatically',
                   ]
                   if (ao_bedrock_sa_ready | default(false) | bool)
                   else []

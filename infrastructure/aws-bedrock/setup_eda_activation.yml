@@ -1,6 +1,8 @@
 ---
 # Activate the Bedrock SQS rulebook in EDA.
-# Run after AO Install (needs Bedrock Demo - Post AO Webhook) and Setup SQS Queue.
+# Looks up the AO Bedrock webhook identity from the cluster (AO Install
+# seeds APD Bedrock Webhook). Fails if AO is not installed. Run after
+# Setup SQS Queue.
 - name: Activate Bedrock SQS rulebook in EDA
   hosts: localhost
   connection: local
@@ -25,16 +27,18 @@
     _ao_webhook_validate_certs: "{{ ao_webhook_validate_certs | default(false) | bool }}"
 
   tasks:
+    - name: Resolve AO Bedrock webhook extras from Automation Orchestrator
+      ansible.builtin.include_tasks: tasks/resolve_ao_bedrock_webhook.yml
+
     - name: Require AO webhook extras for EDA activation
       ansible.builtin.assert:
         that:
-          - (ao_webhook_url | default('') | length) > 0
-          - (ao_webhook_client_id | default('') | length) > 0
-          - (ao_webhook_client_secret | default('') | length) > 0
+          - (ao_webhook_url | default('', true) | length) > 0
+          - (ao_webhook_client_id | default('', true) | length) > 0
+          - (ao_webhook_client_secret | default('', true) | length) > 0
         fail_msg: >-
-          Set ao_webhook_url, ao_webhook_client_id, and ao_webhook_client_secret
-          (from AO Install seed summary / APD Bedrock Webhook service account).
-          Webhook path is bedrock-automated-troubleshooting.
+          Could not resolve AO webhook URL / client id / secret. Run
+          Infrastructure | Automation Orchestrator | Install first.
 
     - name: Look up Ansible Product Demos Controller project via API
       ansible.builtin.set_fact:

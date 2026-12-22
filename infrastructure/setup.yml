@@ -1297,8 +1297,8 @@ controller_templates:
     description: >-
       Syncs the Ansible Product Demos EDA project and activates
       aws-bedrock-automated-troubleshooting.yml against the Bedrock SQS
-      queue. Paste AO webhook URL / client id / secret from the AO Install
-      seed summary. Requires Bedrock Demo - Post AO Webhook (AO Install).
+      queue. Looks up the AO Bedrock webhook from the cluster. Fails if
+      Automation Orchestrator is not installed (run AO Install first).
     labels:
       - eda
       - infrastructure
@@ -1308,6 +1308,7 @@ controller_templates:
     credentials:
       - AWS
       - AAP Credential
+      - OpenShift Credential
     project: Ansible Product Demos
     playbook: infrastructure/aws-bedrock/setup_eda_activation.yml
     inventory: Ansible Product Demos Inventory
@@ -1329,24 +1330,6 @@ controller_templates:
             - us-east-2
             - us-west-1
             - us-west-2
-        - question_name: AO webhook URL
-          type: text
-          variable: ao_webhook_url
-          required: true
-          default: ''
-          question_description: >-
-            https://<ao-host>/api/v1/webhooks/bedrock-automated-troubleshooting
-            (from AO Install seed summary).
-        - question_name: AO webhook client id
-          type: text
-          variable: ao_webhook_client_id
-          required: true
-          default: ''
-        - question_name: AO webhook client secret
-          type: password
-          variable: ao_webhook_client_secret
-          required: true
-          default: ''
 
   - name: "Infrastructure | Enable AAP MCP server on operator deployment"
     description: >-
@@ -1851,8 +1834,8 @@ controller_workflows:
     description: >-
       Setup SQS + EDA monitoring (once per lab): create the Bedrock
       troubleshooting queue, then activate the EDA rulebook that posts to
-      the AO webhook. Run after AO Install. Paste webhook client fields
-      from the Install seed summary into the EDA node survey.
+      the AO webhook. Looks up webhook client fields from Automation
+      Orchestrator. Fails if AO is not installed (run AO Install first).
     labels:
       - aws.ec2
       - eda
@@ -1877,21 +1860,6 @@ controller_workflows:
             - us-east-2
             - us-west-1
             - us-west-2
-        - question_name: AO webhook URL
-          type: text
-          variable: ao_webhook_url
-          required: true
-          default: ''
-        - question_name: AO webhook client id
-          type: text
-          variable: ao_webhook_client_id
-          required: true
-          default: ''
-        - question_name: AO webhook client secret
-          type: password
-          variable: ao_webhook_client_secret
-          required: true
-          default: ''
     # Survey answers inherit to child JTs (same pattern as ROSA Lifecycle).
     workflow_nodes:
       - identifier: Setup SQS Queue

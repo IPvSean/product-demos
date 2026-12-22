@@ -26,8 +26,8 @@ Do **not** bind LiteMaaS on this workflow's agent steps. Use **APD Bedrock** fro
 
 1. Run **Setup Bedrock** (region matching the stack). It preflights **aws-rhel10** in inventory (same pattern as Config Drift). Confirm job output prints an **https://** `base_url` / `api_key` / `model`, and Controller **Bedrock AI** is filled (AO rejects `http://` LLM endpoints). The job prefers Claude 5.5, then probes Converse until it finds a model this account can actually invoke (RHDP SCPs often deny `inference-profile/*`). LiteLLM alias stays `bedrock-claude`.
 2. Run **Infrastructure ǀ Enable AAP MCP server on operator deployment** (defaults `aap` / `aap`). Job output prints the MCP URL.
-3. Run **Infrastructure ǀ Automation Orchestrator ǀ Install** (or re-run). Seed summary should show **AO Bedrock LLM**, **AO AAP MCP**, and webhook client fields.
-4. Run **Setup Bedrock SQS Monitoring**. Paste webhook URL / client id / secret from the seed summary into the survey.
+3. Run **Infrastructure ǀ Automation Orchestrator ǀ Install** (or re-run). Seed summary should show **AO Bedrock LLM**, **AO AAP MCP**, and that the webhook is ready.
+4. Run **Setup Bedrock SQS Monitoring** (region only). It looks up the AO webhook from the cluster and fails with a run-Install-first message if AO is not seeded.
 5. Launch **Bedrock Demo - Inject Nginx Fault** (limit **aws-rhel10**).
 6. Start the show either:
    - AO manual trigger **Manual Troubleshooting Start** (host default **aws-rhel10**), or
@@ -69,12 +69,11 @@ Exact JT names the agent must see:
 
 Rulebook: [`extensions/eda/rulebooks/aws-bedrock-automated-troubleshooting.yml`](../../extensions/eda/rulebooks/aws-bedrock-automated-troubleshooting.yml)
 
+**Setup Bedrock SQS Monitoring** looks up `ao_webhook_url` / client id / secret from Automation Orchestrator (OpenShift Route + **APD Bedrock Webhook**). If AO is not installed, the EDA job fails and tells you to run **Infrastructure ǀ Automation Orchestrator ǀ Install** first.
+
 ```yaml
 aws_region: us-east-2
 bedrock_event_queue_name: aap-bedrock-troubleshooting
-ao_webhook_url: https://<ao-host>/api/v1/webhooks/bedrock-automated-troubleshooting
-ao_webhook_client_id: <from Install seed summary>
-ao_webhook_client_secret: <from Install seed summary>
 ao_webhook_validate_certs: false
 ```
 
