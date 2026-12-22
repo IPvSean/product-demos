@@ -11,6 +11,7 @@ Run once per lab before binding AO Task agent credentials. Do **not** use LiteMa
 | Infrastructure ǀ AWS - Provision Bedrock Access | [`provision_bedrock_access.yml`](provision_bedrock_access.yml) | Verify Bedrock model list access in the lab account |
 | Infrastructure ǀ AWS - Provision Bedrock Inference Endpoint | [`provision_bedrock_inference_endpoint.yml`](provision_bedrock_inference_endpoint.yml) | Start LiteLLM (Podman) on **aws-rhel10** and upsert Controller **Bedrock AI** |
 | Infrastructure ǀ AWS - Setup SQS Queue (Bedrock) | [`setup_sqs_queue.yml`](setup_sqs_queue.yml) | Create `aap-bedrock-troubleshooting` |
+| Infrastructure ǀ AWS - Setup CloudWatch Nginx Monitoring | [`setup_cloudwatch_nginx.yml`](setup_cloudwatch_nginx.yml) | CloudWatch Agent on **aws-rhel10** + nginx-down alarm → EventBridge → the same SQS queue |
 | Infrastructure ǀ Setup Rulebook for Bedrock SQS | [`setup_eda_activation.yml`](setup_eda_activation.yml) | Activate EDA → AO webhook (looks up AO; requires Install) |
 
 Prefer the setup workflows in [`../setup.yml`](../setup.yml):
@@ -35,3 +36,4 @@ Re-run **Infrastructure ǀ Automation Orchestrator ǀ Install** so seed creates 
 - Current Claude models on `bedrock-runtime` are inference profiles (`us.*` / `global.*`). RHDP open-environment SCPs often **explicitly deny** `bedrock:InvokeModel` on `inference-profile/*`. Setup Bedrock **probes Converse** (not just ListFoundationModels) and configures LiteLLM with the first model that actually answers, keeping the LiteLLM alias `bedrock-claude` so AO Install does not need a rename. If every candidate is denied, the job fails with the skip list instead of a green LiteLLM and a fake AO auth error.
 - Default limit for the inference endpoint JT is **aws-rhel10** (Deploy Cloud Stack).
 - Open TCP 4000 on the host security group if AO workers cannot reach the proxy.
+- **Setup Bedrock SQS Monitoring** installs CloudWatch Agent on aws-rhel10 (nginx `procstat` → EventBridge → SQS). Filebeat cannot output to SQS. The agent uses the Controller AWS credential on disk at `/opt/aws/amazon-cloudwatch-agent/etc/aws-credentials` (lab only). EDA still activates if CloudWatch is blocked. Presenters can keep using **Publish Troubleshooting Event** for an on-cue click; the alarm takes about a minute after nginx stops.

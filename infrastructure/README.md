@@ -49,7 +49,7 @@ Agentic nginx remediation on **aws-rhel10** (Deploy Cloud Stack) with Bedrock + 
 |----------|-------------|
 | [**AWS Bedrock Automated Troubleshooting**](docs/aws-bedrock-automated-troubleshooting.md) | Four install surfaces, presenter order, AO canvas |
 | **Infrastructure ǀ AWS - Setup Bedrock** | Access check + LiteLLM on aws-rhel10 → Controller **Bedrock AI** |
-| **Infrastructure ǀ AWS - Setup Bedrock SQS Monitoring** | SQS queue + EDA → AO webhook |
+| **Infrastructure ǀ AWS - Setup Bedrock SQS Monitoring** | SQS queue + CloudWatch nginx-down → EventBridge → SQS + EDA → AO webhook |
 
 **Prerequisite:** [Deploy Cloud Stack in AWS](../cloud/docs/deploy-cloud-stack.md) for `aws-rhel10`, plus AO Install and OpenFlake.
 

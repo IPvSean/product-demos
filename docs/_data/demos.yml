@@ -1862,7 +1862,7 @@
   blurb: "Inject an nginx fault on aws-rhel10, let Bedrock plan remediation via AAP MCP, open OpenFlake, then approve golden-config or escalate with an AI rejection note."
   stats:
     workflows: 3
-    playbooks: 12
+    playbooks: 14
   url: /demos/aws-bedrock-automated-troubleshooting/
   github_path: infrastructure/setup.yml
 

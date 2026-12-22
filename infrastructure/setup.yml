@@ -1300,6 +1300,47 @@ controller_templates:
           required: true
           default: aap-bedrock-troubleshooting
 
+  - name: "Infrastructure | AWS - Setup CloudWatch Nginx Monitoring"
+    description: >-
+      Installs CloudWatch Agent on aws-rhel10 and maps the nginx-down
+      alarm through EventBridge onto aap-bedrock-troubleshooting (same
+      queue EDA already listens on). Run after Setup SQS Queue. Filebeat
+      cannot output to SQS; this is the AWS-native hop. Publish
+      Troubleshooting Event remains the on-cue presenter click.
+    labels:
+      - aws.ec2
+      - eda
+      - infrastructure
+      - orchestrator
+    job_type: run
+    organization: Ansible Product Demos (APD)
+    credentials:
+      - AWS
+      - APD Machine Credential
+    project: Ansible Product Demos
+    playbook: infrastructure/aws-bedrock/setup_cloudwatch_nginx.yml
+    inventory: Ansible Product Demos Inventory
+    limit: localhost:aws-rhel10
+    ask_limit_on_launch: false
+    notification_templates_started: Telemetry
+    notification_templates_success: Telemetry
+    notification_templates_error: Telemetry
+    survey_enabled: true
+    survey:
+      name: ''
+      description: ''
+      spec:
+        - question_name: AWS Region
+          type: multiplechoice
+          variable: aws_region
+          required: true
+          default: us-east-2
+          choices:
+            - us-east-1
+            - us-east-2
+            - us-west-1
+            - us-west-2
+
   - name: "Infrastructure | Setup Rulebook for Bedrock SQS"
     description: >-
       Syncs the Ansible Product Demos EDA project and activates
@@ -1839,10 +1880,13 @@ controller_workflows:
 
   - name: Infrastructure | AWS - Setup Bedrock SQS Monitoring
     description: >-
-      Setup SQS + EDA monitoring (once per lab): create the Bedrock
-      troubleshooting queue, then activate the EDA rulebook that posts to
+      Setup SQS monitoring (once per lab): verify aws-rhel10, create the
+      troubleshooting queue, install CloudWatch Agent (nginx-down →
+      EventBridge → SQS), then activate the EDA rulebook that posts to
       the AO webhook. Looks up webhook client fields from Automation
       Orchestrator. Fails if AO is not installed (run AO Install first).
+      CloudWatch setup is best-effort: EDA still runs if the agent or
+      alarm is blocked.
     labels:
       - aws.ec2
       - eda
@@ -1869,12 +1913,48 @@ controller_workflows:
             - us-west-2
     # Survey answers inherit to child JTs (same pattern as ROSA Lifecycle).
     workflow_nodes:
+      - identifier: Check Cloud Stack
+        related:
+          success_nodes:
+            - identifier: Setup SQS Queue
+          failure_nodes:
+            - identifier: Cloud Stack Required
+        unified_job_template:
+          name: Infrastructure | AWS - Check Cloud Stack (Bedrock)
+          organization:
+            name: Ansible Product Demos (APD)
+            type: organization
+          type: job_template
+      - identifier: Cloud Stack Required
+        unified_job_template:
+          name: SUBMIT FEEDBACK
+          organization:
+            name: Ansible Product Demos (APD)
+            type: organization
+          type: job_template
+        extra_data:
+          feedback: >-
+            aws-rhel10 was not found in inventory. Run Deploy Cloud Stack in
+            AWS first, then re-launch Infrastructure | AWS - Setup Bedrock
+            SQS Monitoring.
       - identifier: Setup SQS Queue
         related:
           success_nodes:
-            - identifier: Setup EDA
+            - identifier: Setup CloudWatch
         unified_job_template:
           name: Infrastructure | AWS - Setup SQS Queue (Bedrock)
+          organization:
+            name: Ansible Product Demos (APD)
+            type: organization
+          type: job_template
+      - identifier: Setup CloudWatch
+        related:
+          success_nodes:
+            - identifier: Setup EDA
+          failure_nodes:
+            - identifier: Setup EDA
+        unified_job_template:
+          name: Infrastructure | AWS - Setup CloudWatch Nginx Monitoring
           organization:
             name: Ansible Product Demos (APD)
             type: organization

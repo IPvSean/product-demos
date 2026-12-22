@@ -11,7 +11,7 @@ Do **not** bind LiteMaaS on this workflow's agent steps. Use **APD Bedrock** fro
 | # | Installable | Where | Purpose |
 |---|---|---|---|
 | 1 | **Infrastructure ǀ AWS - Setup Bedrock** | APD setup workflow | Bedrock access + LiteLLM on aws-rhel10 → Controller **Bedrock AI** |
-| 2 | **Infrastructure ǀ AWS - Setup Bedrock SQS Monitoring** | APD setup workflow | SQS queue + EDA → AO webhook |
+| 2 | **Infrastructure ǀ AWS - Setup Bedrock SQS Monitoring** | APD setup workflow | SQS queue + CloudWatch nginx-down → EventBridge → SQS + EDA → AO webhook |
 | 3 | **Bedrock Demo - Inject Nginx Fault** | Seeded by AO Install | Presenter break (outside AO canvas); default **aws-rhel10** |
 | 4 | **AWS Bedrock Automated Troubleshooting** | AO workflow + JTs | Manual + SQS triggers → remediate / close |
 
@@ -27,11 +27,12 @@ Do **not** bind LiteMaaS on this workflow's agent steps. Use **APD Bedrock** fro
 1. Run **Setup Bedrock** (region matching the stack). It preflights **aws-rhel10** in inventory (same pattern as Config Drift). Confirm job output prints an **https://** `base_url` / `api_key` / `model`, and Controller **Bedrock AI** is filled (AO rejects `http://` LLM endpoints). The job prefers Claude 5.5, then probes Converse until it finds a model this account can actually invoke (RHDP SCPs often deny `inference-profile/*`). LiteLLM alias stays `bedrock-claude`.
 2. Run **Infrastructure ǀ Enable AAP MCP server on operator deployment** (defaults `aap` / `aap`). Job output prints the MCP URL.
 3. Run **Infrastructure ǀ Automation Orchestrator ǀ Install** (or re-run). Seed summary should show **AO Bedrock LLM**, **AO AAP MCP**, and that the webhook is ready.
-4. Run **Setup Bedrock SQS Monitoring** (region only). It looks up the AO webhook from the cluster and fails with a run-Install-first message if AO is not seeded.
+4. Run **Setup Bedrock SQS Monitoring** (region only). It looks up the AO webhook from the cluster and fails with a run-Install-first message if AO is not seeded. This workflow also installs CloudWatch Agent on **aws-rhel10** (nginx process missing → EventBridge → the same SQS queue). Filebeat cannot output to SQS; this is the AWS-native hop. CloudWatch is best-effort — EDA still activates if the agent or alarm is blocked.
 5. Launch **Bedrock Demo - Inject Nginx Fault** (limit **aws-rhel10**).
 6. Start the show either:
    - AO manual trigger **Manual Troubleshooting Start** (host default **aws-rhel10**), or
-   - **Bedrock Demo - Publish Troubleshooting Event** (`target_host=aws-rhel10`) so EDA posts the webhook
+   - **Bedrock Demo - Publish Troubleshooting Event** (`target_host=aws-rhel10`) for an on-cue click, or
+   - wait ~1 minute after inject for the CloudWatch alarm to enqueue the same payload (`source: cloudwatch-alarm`)
 
 ## Main workflow (AO)
 
@@ -77,7 +78,9 @@ bedrock_event_queue_name: aap-bedrock-troubleshooting
 ao_webhook_validate_certs: false
 ```
 
-SQS JSON is `event.body` (not `event.payload`). `requested_action` must be `bedrock_troubleshoot`. `issue_id` must be a **string** (`sqs-<epoch>`); a bare unix timestamp is a JSON number and AO returns `TRIGGER_VALIDATION_ERROR`.
+SQS JSON is `event.body` (not `event.payload`). `requested_action` must be `bedrock_troubleshoot`. `issue_id` must be a **string** (`sqs-<epoch>` from Publish, `cw-<timestamp>` from CloudWatch); a bare unix timestamp is a JSON number and AO returns `TRIGGER_VALIDATION_ERROR`.
+
+CloudWatch Agent watches **nginx process count** (`procstat_lookup_pid_count` in namespace `APD/Nginx`), not raw `error.log` lines. Inject stops nginx, so the alarm goes ALARM; golden-config starts nginx, so the next inject can fire again. `error.log` is still shipped to `/apd/nginx/error` for anyone looking under the covers.
 
 ## Related demos
 

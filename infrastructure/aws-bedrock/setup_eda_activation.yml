@@ -377,4 +377,6 @@
         msg: >-
           Activation {{ bedrock_eda_activation_name }} is enabled.
           Publish with Bedrock Demo - Publish Troubleshooting Event
-          (target_host=aws-rhel10) to smoke-test SQS → EDA → AO.
+          (target_host=aws-rhel10) for an on-cue SQS → EDA → AO click.
+          Inject Nginx Fault can also wait for CloudWatch (nginx-down alarm)
+          to enqueue the same payload.

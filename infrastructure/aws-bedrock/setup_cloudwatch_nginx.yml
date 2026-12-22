@@ -1,0 +1,223 @@
+---
+# CloudWatch Agent on aws-rhel10 + alarm → EventBridge → the Bedrock SQS queue.
+# Filebeat cannot output to SQS; this is the AWS-native hop. Presenters can still
+# use Publish Troubleshooting Event for an on-cue click (alarms take ~1 minute).
+#
+# JT limit must include localhost (see setup.yml: localhost:aws-rhel10).
+- name: Require aws-rhel10 and the troubleshooting SQS queue
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    _bedrock_target: "{{ target_hosts | default('aws-rhel10') }}"
+    _bedrock_aws_region: "{{ aws_region | default('us-east-2') }}"
+    _bedrock_event_queue_name: >-
+      {{ bedrock_event_queue_name | default('aap-bedrock-troubleshooting') }}
+
+  tasks:
+    - name: Assert Bedrock target host is in inventory
+      ansible.builtin.assert:
+        that:
+          - _bedrock_target in (groups['all'] | default([]))
+        fail_msg: >-
+          Host '{{ _bedrock_target }}' is not in inventory.
+          Run Deploy Cloud Stack in AWS first, then re-launch
+          Infrastructure | AWS - Setup Bedrock SQS Monitoring.
+
+    - name: Resolve troubleshooting queue URL
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - -c
+          - >-
+            import boto3, json, os;
+            p = os.environ.pop('AWS_PROFILE', None);
+            p = None if os.environ.get('AWS_ACCESS_KEY_ID') else p;
+            s = boto3.Session(profile_name=p) if p else boto3.Session();
+            print(json.dumps(
+              s.client('sqs', region_name=os.environ['AWS_DEFAULT_REGION']).get_queue_url(
+                QueueName=os.environ['QUEUE_NAME']
+              )
+            ))
+      register: bedrock_cw_queue
+      changed_when: false
+      environment:
+        AWS_DEFAULT_REGION: "{{ _bedrock_aws_region }}"
+        QUEUE_NAME: "{{ _bedrock_event_queue_name }}"
+
+    - name: Show queue for CloudWatch EventBridge target
+      ansible.builtin.debug:
+        msg:
+          - "Queue: {{ _bedrock_event_queue_name }}"
+          - "URL: {{ (bedrock_cw_queue.stdout | from_json).QueueUrl }}"
+          - "Next: install CloudWatch Agent on {{ _bedrock_target }}"
+
+- name: Install CloudWatch Agent on the Cloud Stack host
+  hosts: "{{ target_hosts | default('aws-rhel10') }}"
+  become: true
+  gather_facts: true
+  vars:
+    _bedrock_aws_region: "{{ aws_region | default('us-east-2') }}"
+    _cwa_config_dir: /opt/aws/amazon-cloudwatch-agent/etc
+    _cwa_config_json: /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
+    _cwa_credentials: /opt/aws/amazon-cloudwatch-agent/etc/aws-credentials
+    _cwa_rpm_arch: "{{ 'arm64' if ansible_architecture == 'aarch64' else 'amd64' }}"
+    _cwa_rpm_url: >-
+      https://s3.amazonaws.com/amazoncloudwatch-agent/redhat/{{ _cwa_rpm_arch }}/latest/amazon-cloudwatch-agent.rpm
+    nginx_conf_path: /etc/nginx/nginx.conf
+    nginx_backup_path: /etc/nginx/nginx.conf.bedrock-demo.bak
+
+  tasks:
+    - name: Install nginx so the process metric has a healthy baseline
+      ansible.builtin.dnf:
+        name: nginx
+        state: present
+
+    - name: Check whether nginx.conf is already broken
+      ansible.builtin.command:
+        cmd: nginx -t
+      register: bedrock_cw_nginx_test
+      changed_when: false
+      failed_when: false
+
+    - name: Stat inject-fault nginx.conf backup
+      ansible.builtin.stat:
+        path: "{{ nginx_backup_path }}"
+      register: bedrock_cw_nginx_backup
+
+    - name: Restore nginx.conf from inject backup when config test fails
+      when:
+        - bedrock_cw_nginx_test.rc | default(1) | int != 0
+        - bedrock_cw_nginx_backup.stat.exists | default(false)
+      ansible.builtin.copy:
+        src: "{{ nginx_backup_path }}"
+        dest: "{{ nginx_conf_path }}"
+        remote_src: true
+        mode: "0644"
+
+    - name: Start nginx (healthy baseline for the CloudWatch alarm)
+      ansible.builtin.systemd:
+        name: nginx
+        state: started
+        enabled: true
+      register: bedrock_cw_nginx_start
+      failed_when: false
+
+    - name: Warn when nginx could not be started
+      when: >-
+        (bedrock_cw_nginx_start.status.ActiveState | default('')) != 'active'
+      ansible.builtin.debug:
+        msg: >-
+          nginx is not running on {{ inventory_hostname }}. The CloudWatch
+          alarm will fire once the agent reports pid_count 0. Purge
+          aap-bedrock-troubleshooting if that is too early for the show.
+
+    - name: Download Amazon CloudWatch Agent RPM
+      ansible.builtin.get_url:
+        url: "{{ _cwa_rpm_url }}"
+        dest: /tmp/amazon-cloudwatch-agent.rpm
+        mode: "0644"
+        timeout: 60
+
+    - name: Install Amazon CloudWatch Agent
+      ansible.builtin.dnf:
+        name: /tmp/amazon-cloudwatch-agent.rpm
+        state: present
+        disable_gpg_check: true
+
+    - name: Ensure CloudWatch Agent config directory exists
+      ansible.builtin.file:
+        path: "{{ _cwa_config_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Install CloudWatch Agent config (nginx procstat + error.log)
+      ansible.builtin.template:
+        src: amazon-cloudwatch-agent.json.j2
+        dest: "{{ _cwa_config_json }}"
+        mode: "0644"
+
+    - name: Install CloudWatch Agent AWS credentials from the Controller AWS credential
+      when: lookup('env', 'AWS_ACCESS_KEY_ID') | default('', true) | length > 0
+      ansible.builtin.copy:
+        dest: "{{ _cwa_credentials }}"
+        mode: "0600"
+        content: |
+          [default]
+          aws_access_key_id = {{ lookup('env', 'AWS_ACCESS_KEY_ID') }}
+          aws_secret_access_key = {{ lookup('env', 'AWS_SECRET_ACCESS_KEY') }}
+          {% if lookup('env', 'AWS_SESSION_TOKEN') | default('', true) | length > 0 %}
+          aws_session_token = {{ lookup('env', 'AWS_SESSION_TOKEN') }}
+          {% endif %}
+      no_log: true
+
+    - name: Point CloudWatch Agent at the credentials file
+      when: lookup('env', 'AWS_ACCESS_KEY_ID') | default('', true) | length > 0
+      ansible.builtin.copy:
+        dest: "{{ _cwa_config_dir }}/common-config.toml"
+        mode: "0644"
+        content: |
+          [credentials]
+            shared_credential_file = "{{ _cwa_credentials }}"
+
+    - name: Apply CloudWatch Agent config and start
+      ansible.builtin.command:
+        argv:
+          - /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl
+          - -a
+          - fetch-config
+          - -m
+          - onPremise
+          - -s
+          - -c
+          - "file:{{ _cwa_config_json }}"
+      register: bedrock_cwa_ctl
+      changed_when: bedrock_cwa_ctl.rc == 0
+
+    - name: Show CloudWatch Agent status
+      ansible.builtin.command:
+        argv:
+          - /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl
+          - -a
+          - status
+      register: bedrock_cwa_status
+      changed_when: false
+
+    - name: CloudWatch Agent running
+      ansible.builtin.debug:
+        msg: "{{ bedrock_cwa_status.stdout }}"
+
+- name: Wire nginx-down alarm to the troubleshooting SQS queue
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    _bedrock_target: "{{ target_hosts | default('aws-rhel10') }}"
+    _bedrock_aws_region: "{{ aws_region | default('us-east-2') }}"
+    _bedrock_event_queue_name: >-
+      {{ bedrock_event_queue_name | default('aap-bedrock-troubleshooting') }}
+    _bedrock_aws_profile: "{{ lookup('env', 'AWS_PROFILE') | default('', true) }}"
+
+  tasks:
+    - name: Create CloudWatch alarm and EventBridge target
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - "{{ playbook_dir }}/wire_cloudwatch_to_sqs.py"
+      register: bedrock_cw_wire
+      changed_when: true
+      environment:
+        AWS_PROFILE: "{{ _bedrock_aws_profile }}"
+        AWS_DEFAULT_REGION: "{{ _bedrock_aws_region }}"
+        QUEUE_NAME: "{{ _bedrock_event_queue_name }}"
+        TARGET_HOST: "{{ _bedrock_target }}"
+        PURGE_QUEUE: "1"
+
+    - name: Show CloudWatch → SQS mapping
+      ansible.builtin.debug:
+        msg:
+          - "Alarm {{ (bedrock_cw_wire.stdout | from_json).alarm_name }} (namespace APD/Nginx)"
+          - "EventBridge rule {{ (bedrock_cw_wire.stdout | from_json).rule_name }}"
+          - "SQS {{ (bedrock_cw_wire.stdout | from_json).queue_url }}"
+          - "Inject Nginx Fault still starts the show; CloudWatch enqueues ~1 minute after nginx stops."
+          - "Publish Troubleshooting Event remains the on-cue presenter click."
