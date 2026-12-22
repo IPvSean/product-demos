@@ -348,7 +348,7 @@ ao_demos:
               type: text
               variable: aws_region
               required: true
-              default: us-east-1
+              default: us-east-2
             - question_name: Queue name
               type: text
               variable: bedrock_event_queue_name
