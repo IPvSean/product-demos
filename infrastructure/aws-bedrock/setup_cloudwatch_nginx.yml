@@ -68,6 +68,12 @@
     nginx_backup_path: /etc/nginx/nginx.conf.bedrock-demo.bak
 
   tasks:
+    - name: Record CloudWatch procstat host dimension
+      ansible.builtin.debug:
+        msg: >-
+          procstat host dimension={{ ansible_fqdn }}
+          (must match APD/Nginx metric or the alarm stays OK on missing data)
+
     - name: Install nginx so the process metric has a healthy baseline
       ansible.builtin.dnf:
         name: nginx
@@ -211,6 +217,7 @@
         AWS_DEFAULT_REGION: "{{ _bedrock_aws_region }}"
         QUEUE_NAME: "{{ _bedrock_event_queue_name }}"
         TARGET_HOST: "{{ _bedrock_target }}"
+        METRIC_HOST: "{{ hostvars[_bedrock_target].ansible_fqdn | default('', true) }}"
         PURGE_QUEUE: "1"
 
     - name: Show CloudWatch → SQS mapping

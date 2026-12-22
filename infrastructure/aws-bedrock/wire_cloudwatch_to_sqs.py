@@ -57,6 +57,12 @@ def main() -> int:
     alarm_name = os.environ.get("ALARM_NAME") or "apd-nginx-process-missing"
     rule_name = os.environ.get("RULE_NAME") or "apd-nginx-unhealthy-to-sqs"
     host = os.environ.get("TARGET_HOST") or "aws-rhel10"
+    metric_host = (os.environ.get("METRIC_HOST") or "").strip()
+    if not metric_host:
+        raise SystemExit(
+            "METRIC_HOST is empty. The procstat series includes a host "
+            "dimension; gather facts on aws-rhel10 before PutMetricAlarm."
+        )
     profile = os.environ.get("AWS_PROFILE") or None
     purge = os.environ.get("PURGE_QUEUE", "1") == "1"
 
@@ -89,8 +95,13 @@ def main() -> int:
         Namespace="APD/Nginx",
         MetricName="procstat_lookup_pid_count",
         Dimensions=[
-            {"Name": "exe", "Value": "nginx"},
-            {"Name": "pid_finder", "Value": "native"},
+            dim
+            for dim in [
+                {"Name": "exe", "Value": "nginx"},
+                {"Name": "host", "Value": metric_host} if metric_host else None,
+                {"Name": "pid_finder", "Value": "native"},
+            ]
+            if dim is not None
         ],
         Statistic="Average",
         Period=60,
@@ -98,7 +109,7 @@ def main() -> int:
         DatapointsToAlarm=1,
         Threshold=1.0,
         ComparisonOperator="LessThanThreshold",
-        TreatMissingData="notBreaching",
+        TreatMissingData="breaching",
         ActionsEnabled=False,
     )
 
