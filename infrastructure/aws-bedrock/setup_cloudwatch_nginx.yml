@@ -151,14 +151,11 @@
           {% endif %}
       no_log: true
 
-    - name: Point CloudWatch Agent at the credentials file
-      when: lookup('env', 'AWS_ACCESS_KEY_ID') | default('', true) | length > 0
-      ansible.builtin.copy:
+    - name: Point CloudWatch Agent at region and credentials file
+      ansible.builtin.template:
+        src: common-config.toml.j2
         dest: "{{ _cwa_config_dir }}/common-config.toml"
         mode: "0644"
-        content: |
-          [credentials]
-            shared_credential_file = "{{ _cwa_credentials }}"
 
     - name: Apply CloudWatch Agent config and start
       ansible.builtin.command:
@@ -173,6 +170,11 @@
           - "file:{{ _cwa_config_json }}"
       register: bedrock_cwa_ctl
       changed_when: bedrock_cwa_ctl.rc == 0
+      environment:
+        AWS_DEFAULT_REGION: "{{ _bedrock_aws_region }}"
+        AWS_REGION: "{{ _bedrock_aws_region }}"
+        AWS_SHARED_CREDENTIALS_FILE: "{{ _cwa_credentials }}"
+        AWS_SDK_LOAD_CONFIG: "1"
 
     - name: Show CloudWatch Agent status
       ansible.builtin.command:
