@@ -1949,9 +1949,7 @@ controller_workflows:
           type: job_template
       - identifier: Setup CloudWatch
         related:
-          success_nodes:
-            - identifier: Setup EDA
-          failure_nodes:
+          always_nodes:
             - identifier: Setup EDA
         unified_job_template:
           name: Infrastructure | AWS - Setup CloudWatch Nginx Monitoring
