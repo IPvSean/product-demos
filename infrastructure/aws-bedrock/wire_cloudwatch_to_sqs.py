@@ -15,11 +15,14 @@ import sys
 def _session(profile: str | None):
     import boto3
 
-    if os.environ.get("AWS_ACCESS_KEY_ID"):
+    # Empty AWS_PROFILE="" from Ansible env makes boto3 look up profile ().
+    popped = os.environ.pop("AWS_PROFILE", None)
+    profile = profile or popped or None
+    if profile == "":
+        profile = None
+    if os.environ.get("AWS_ACCESS_KEY_ID") or not profile:
         return boto3.Session()
-    if profile:
-        return boto3.Session(profile_name=profile)
-    return boto3.Session()
+    return boto3.Session(profile_name=profile)
 
 
 def _upsert_queue_policy(sqs, queue_url: str, queue_arn: str, rule_arn: str) -> None:

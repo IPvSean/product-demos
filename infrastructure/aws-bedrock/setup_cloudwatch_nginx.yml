@@ -198,7 +198,6 @@
     _bedrock_aws_region: "{{ aws_region | default('us-east-2') }}"
     _bedrock_event_queue_name: >-
       {{ bedrock_event_queue_name | default('aap-bedrock-troubleshooting') }}
-    _bedrock_aws_profile: "{{ lookup('env', 'AWS_PROFILE') | default('', true) }}"
 
   tasks:
     - name: Create CloudWatch alarm and EventBridge target
@@ -209,7 +208,6 @@
       register: bedrock_cw_wire
       changed_when: true
       environment:
-        AWS_PROFILE: "{{ _bedrock_aws_profile }}"
         AWS_DEFAULT_REGION: "{{ _bedrock_aws_region }}"
         QUEUE_NAME: "{{ _bedrock_event_queue_name }}"
         TARGET_HOST: "{{ _bedrock_target }}"
