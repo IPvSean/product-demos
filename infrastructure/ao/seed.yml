@@ -112,6 +112,9 @@
     - name: Publish CI/CD workflow with authorized webhook service account
       ansible.builtin.include_tasks: tasks/publish_cicd_workflow.yml
 
+    - name: Publish Bedrock workflow with authorized webhook service account
+      ansible.builtin.include_tasks: tasks/publish_bedrock_workflow.yml
+
     - name: Wire AO webhook URL into Gitea Actions secrets
       ansible.builtin.include_tasks: tasks/wire_gitea_ao_webhook.yml
 
@@ -329,6 +332,11 @@
                   [
                     'AO Bedrock webhook URL: ' ~ ao_bedrock_webhook_url,
                     'Setup Bedrock SQS Monitoring looks up webhook client fields automatically',
+                    (
+                      'AO Bedrock webhook: published'
+                      if (ao_bedrock_workflow_published | default(false) | bool)
+                      else 'AO Bedrock webhook: publish the workflow so /webhooks/bedrock-automated-troubleshooting is live'
+                    ),
                   ]
                   if (ao_bedrock_sa_ready | default(false) | bool)
                   else []

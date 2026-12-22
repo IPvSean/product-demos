@@ -1,0 +1,105 @@
+---
+# Publish the Bedrock workflow so SQS/EDA webhook + Run use the authorized draft.
+- name: Skip Bedrock workflow publish when service account was not prepared
+  when: not (ao_bedrock_sa_ready | default(false) | bool)
+  ansible.builtin.debug:
+    msg: Skipping Bedrock workflow publish — AO webhook service account was not prepared.
+
+- name: Publish AWS Bedrock Automated Troubleshooting workflow
+  when: ao_bedrock_sa_ready | default(false) | bool
+  block:
+    - name: Find seeded Bedrock workflow
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/workflows?limit=100"
+        method: GET
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+        validate_certs: false
+        return_content: true
+        status_code: [200]
+      register: ao_bedrock_workflows_for_publish
+      no_log: true
+
+    - name: Select Bedrock workflow by source_file
+      ansible.builtin.set_fact:
+        ao_bedrock_workflow: >-
+          {{
+            ao_bedrock_workflows_for_publish.json.resources
+            | default(ao_bedrock_workflows_for_publish.json.results | default([]))
+            | selectattr('labels', 'defined')
+            | selectattr('labels.source_file', 'defined')
+            | selectattr('labels.source_file', 'equalto', 'aws-bedrock-automated-troubleshooting.json')
+            | list
+            | first
+            | default({})
+          }}
+
+    - name: Soft-warn when Bedrock workflow is missing for publish
+      when: ao_bedrock_workflow | length == 0
+      ansible.builtin.set_fact:
+        ao_seed_warnings: >-
+          {{
+            ao_seed_warnings + [
+              'Bedrock workflow not found after sync — could not auto-publish. '
+              ~ 'Open AWS Bedrock Automated Troubleshooting and Publish so '
+              ~ '/webhooks/bedrock-automated-troubleshooting is live.'
+            ]
+          }}
+
+    - name: Resolve Bedrock workflow current version
+      when: ao_bedrock_workflow | length > 0
+      ansible.builtin.uri:
+        url: "{{ ao_api_url }}/workflows/{{ ao_bedrock_workflow.id }}"
+        method: GET
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+        validate_certs: false
+        return_content: true
+        status_code: [200]
+      register: ao_bedrock_workflow_detail
+      no_log: true
+
+    - name: Publish Bedrock workflow current version
+      when:
+        - ao_bedrock_workflow | length > 0
+        - (ao_bedrock_workflow_detail.json.version.version | default(0) | int) > 0
+      ansible.builtin.uri:
+        url: >-
+          {{ ao_api_url }}/workflows/{{ ao_bedrock_workflow.id }}/versions/{{ ao_bedrock_workflow_detail.json.version.version }}/publish
+        method: POST
+        headers:
+          Authorization: "Bearer {{ ao_api_token }}"
+          Content-Type: application/json
+        body_format: json
+        body:
+          publish_name: APD seed
+          change_description: >-
+            Published by APD AO Install with authorized Bedrock webhook service account.
+        validate_certs: false
+        status_code: [200, 201]
+        return_content: true
+      register: ao_bedrock_publish
+      failed_when: false
+      no_log: true
+
+    - name: Soft-warn when Bedrock workflow publish failed
+      when:
+        - ao_bedrock_workflow | length > 0
+        - (ao_bedrock_publish.status | default(0) | int) not in [200, 201]
+      ansible.builtin.set_fact:
+        ao_seed_warnings: >-
+          {{
+            ao_seed_warnings + [
+              'Could not auto-publish AWS Bedrock Automated Troubleshooting (HTTP '
+              ~ (ao_bedrock_publish.status | default('n/a') | string)
+              ~ '). Open the workflow, confirm Authorized service accounts on '
+              ~ 'SQS Troubleshooting Event, then Publish workflow.'
+            ]
+          }}
+
+    - name: Record Bedrock workflow publish success
+      when:
+        - ao_bedrock_workflow | length > 0
+        - (ao_bedrock_publish.status | default(0) | int) in [200, 201]
+      ansible.builtin.set_fact:
+        ao_bedrock_workflow_published: true
