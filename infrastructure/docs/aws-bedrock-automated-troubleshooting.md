@@ -77,7 +77,7 @@ bedrock_event_queue_name: aap-bedrock-troubleshooting
 ao_webhook_validate_certs: false
 ```
 
-SQS JSON is `event.body` (not `event.payload`). `requested_action` must be `bedrock_troubleshoot`.
+SQS JSON is `event.body` (not `event.payload`). `requested_action` must be `bedrock_troubleshoot`. `issue_id` must be a **string** (`sqs-<epoch>`); a bare unix timestamp is a JSON number and AO returns `TRIGGER_VALIDATION_ERROR`.
 
 ## Related demos
 

@@ -19,13 +19,13 @@
           organization: Ansible Product Demos (APD)
           job_args:
             extra_vars:
-              issue_id: "{{ event.body.issue_id }}"
-              host: "{{ event.body.host }}"
-              summary: "{{ event.body.summary }}"
-              severity: "{{ event.body.severity | default('unknown') }}"
-              source: "{{ event.body.source | default('eda-sqs') }}"
-              service: "{{ event.body.service | default('nginx') }}"
-              requested_action: "{{ event.body.requested_action }}"
+              issue_id: "{{ event.body.issue_id | default('') | string }}"
+              host: "{{ event.body.host | default('') | string }}"
+              summary: "{{ event.body.summary | default('') | string }}"
+              severity: "{{ event.body.severity | default('unknown') | string }}"
+              source: "{{ event.body.source | default('eda-sqs') | string }}"
+              service: "{{ event.body.service | default('nginx') | string }}"
+              requested_action: "{{ event.body.requested_action | string }}"
               ao_webhook_url: "{{ ao_webhook_url }}"
               ao_webhook_validate_certs: "{{ ao_webhook_validate_certs | default(false) }}"
               ao_webhook_client_id: "{{ ao_webhook_client_id }}"

@@ -26,7 +26,7 @@
     - name: Build event payload
       ansible.builtin.set_fact:
         event_payload:
-          issue_id: "{{ issue_id | default(lookup('pipe', 'date +%s')) }}"
+          issue_id: "sqs-{{ lookup('pipe', 'date +%s') }}"
           host: "{{ _bedrock_target_host }}"
           summary: "{{ issue_summary }}"
           severity: "{{ issue_severity }}"

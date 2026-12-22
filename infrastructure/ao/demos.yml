@@ -332,7 +332,8 @@ ao_demos:
               required: true
               default: us-east-2
       - name: Bedrock Demo - Post AO Webhook
-        playbook: aws-bedrock-automated-troubleshooting/playbooks/post_ao_webhook.yml
+        playbook: infrastructure/aws-bedrock/post_ao_webhook.yml
+        project: apd
         credentials: []
         ask_variables_on_launch: true
       - name: Bedrock Demo - Setup SQS Queue
