@@ -1197,11 +1197,11 @@ controller_templates:
           type: text
           variable: bedrock_model_id
           required: true
-          default: us.anthropic.claude-sonnet-5-5
+          default: amazon.nova-lite-v1:0
           help_text: >-
-            US geo inference profile for Claude Sonnet 5.5. Claude 3.5 Sonnet
-            v2 (anthropic.claude-3-5-sonnet-20241022-v2:0) reached EOL and
-            returns 404 from Bedrock.
+            RHDP-tested default. Claude 5.5 is an inference profile and is
+            often SCP-denied. LiteLLM alias stays bedrock-claude. The probe
+            still tries other models if this id cannot Converse.
 
   - name: "Infrastructure | AWS - Provision Bedrock Inference Endpoint"
     description: >-
@@ -1253,11 +1253,11 @@ controller_templates:
           type: text
           variable: bedrock_model_id
           required: true
-          default: us.anthropic.claude-sonnet-5-5
+          default: amazon.nova-lite-v1:0
           help_text: >-
-            US geo inference profile for Claude Sonnet 5.5. Claude 3.5 Sonnet
-            v2 (anthropic.claude-3-5-sonnet-20241022-v2:0) reached EOL and
-            returns 404 from Bedrock.
+            RHDP-tested default. Claude 5.5 is an inference profile and is
+            often SCP-denied. LiteLLM alias stays bedrock-claude. The probe
+            still tries other models if this id cannot Converse.
 
   - name: "Infrastructure | AWS - Setup SQS Queue (Bedrock)"
     description: >-

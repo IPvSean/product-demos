@@ -32,7 +32,7 @@
       - --region
       - "{{ _bedrock_aws_region }}"
       - --prefer
-      - "{{ bedrock_model_id | default('us.anthropic.claude-sonnet-5-5') }}"
+      - "{{ bedrock_model_id | default('amazon.nova-lite-v1:0') }}"
   register: bedrock_model_probe
   changed_when: false
   failed_when: false

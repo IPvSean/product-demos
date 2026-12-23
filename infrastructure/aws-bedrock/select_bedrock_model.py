@@ -12,15 +12,15 @@ import os
 import sys
 
 PREFERRED = [
+    "amazon.nova-lite-v1:0",
+    "amazon.nova-micro-v1:0",
+    "amazon.nova-pro-v1:0",
     "us.anthropic.claude-sonnet-5-5",
     "global.anthropic.claude-sonnet-5-5",
     "us.anthropic.claude-haiku-4-5-20251001-v1:0",
     "global.anthropic.claude-haiku-4-5-20251001-v1:0",
     "us.anthropic.claude-3-5-haiku-20241022-v1:0",
     "anthropic.claude-3-5-haiku-20241022-v1:0",
-    "amazon.nova-lite-v1:0",
-    "amazon.nova-micro-v1:0",
-    "amazon.nova-pro-v1:0",
     "amazon.titan-text-express-v1",
     "amazon.titan-text-lite-v1",
     "meta.llama3-8b-instruct-v1:0",

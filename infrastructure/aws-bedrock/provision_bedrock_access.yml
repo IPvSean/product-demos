@@ -13,7 +13,7 @@
     _bedrock_aws_profile: "{{ lookup('env', 'AWS_PROFILE') | default('', true) }}"
     _bedrock_aws_region: "{{ aws_region | default('us-east-2') }}"
     _bedrock_model_id: >-
-      {{ bedrock_model_id | default('us.anthropic.claude-sonnet-5-5') }}
+      {{ bedrock_model_id | default('amazon.nova-lite-v1:0') }}
 
   tasks:
     - name: Select an invokable Bedrock model

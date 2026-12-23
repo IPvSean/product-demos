@@ -71,7 +71,7 @@
       {{
         hostvars['localhost']['bedrock_model_id_selected']
         | default(bedrock_model_id, true)
-        | default('us.anthropic.claude-sonnet-5-5')
+        | default('amazon.nova-lite-v1:0')
       }}
     _litellm_model_name: "{{ litellm_model_name | default('bedrock-claude') }}"
     _litellm_port: "{{ litellm_port | default(4000) }}"

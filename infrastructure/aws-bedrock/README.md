@@ -25,14 +25,14 @@ After the inference endpoint job finishes, Controller credential **Bedrock AI** 
 
 - **api_base_url** — `https://<aws-rhel10 public IP>:4000/v1` (self-signed TLS; AO skips verify)
 - **virtual_key** — LiteLLM master key (default `sk-bedrock-demo-key`)
-- **model** — default `bedrock-claude` (LiteLLM alias; underlying Bedrock id is `us.anthropic.claude-sonnet-5-5`)
+- **model** — default `bedrock-claude` (LiteLLM alias; underlying Bedrock id defaults to `amazon.nova-lite-v1:0`)
 
 Re-run **Infrastructure ǀ Automation Orchestrator ǀ Install** so seed creates AO LLM Provider **APD Bedrock** and injects it on the Bedrock agent steps.
 
 ## Notes
 
 - Requires AWS credentials with `bedrock:InvokeModel` in the chosen region.
-- Default Bedrock model is the US geo inference profile `us.anthropic.claude-sonnet-5-5`. Claude 3.5 Sonnet v2 (`anthropic.claude-3-5-sonnet-20241022-v2:0`) reached EOL on 2026-11-13; LiteLLM then returns 404 and AO surfaces it as an LLM streaming error.
+- Default Bedrock model is Nova Lite (`amazon.nova-lite-v1:0`). That is the RHDP-tested path; Claude 5.5 is an inference profile and is often SCP-denied. Claude 3.5 Sonnet v2 (`anthropic.claude-3-5-sonnet-20241022-v2:0`) reached EOL on 2026-11-13; LiteLLM then returns 404 and AO surfaces it as an LLM streaming error.
 - Current Claude models on `bedrock-runtime` are inference profiles (`us.*` / `global.*`). RHDP open-environment SCPs often **explicitly deny** `bedrock:InvokeModel` on `inference-profile/*`. Setup Bedrock **probes Converse** (not just ListFoundationModels) and configures LiteLLM with the first model that actually answers, keeping the LiteLLM alias `bedrock-claude` so AO Install does not need a rename. If every candidate is denied, the job fails with the skip list instead of a green LiteLLM and a fake AO auth error.
 - Default limit for the inference endpoint JT is **aws-rhel10** (Deploy Cloud Stack).
 - Open TCP 4000 on the host security group if AO workers cannot reach the proxy.
